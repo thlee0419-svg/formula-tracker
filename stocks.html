@@ -192,6 +192,9 @@
   .pc-levels span { display: block; font-size: 10.5px; color: var(--text-muted); }
   .pc-levels b { font-size: 13px; }
   .pc-levels small { display: block; font-size: 11px; }
+  .hname { cursor: pointer; font-weight: 600; text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px; }
+  .memo-ico { margin-left: 3px; font-size: 12px; opacity: .35; }
+  .memo-ico.on { opacity: 1; }
   .memo-box { margin-top: 8px; padding: 8px 10px; background: var(--surface-muted); border-radius: 8px; font-size: 12.5px; line-height: 1.55; }
   .memo-row + .memo-row { margin-top: 6px; }
   .memo-row b { display: block; font-size: 12px; color: var(--text-secondary); }
@@ -1753,11 +1756,14 @@ function renderHold() {                                           // 투자: NH�
       ${gap ? `<div class="pc-line">${gap}</div>` : ''}
       ${memoBlock(h)}
       <div class="hc-grid"><label>목표 비중 (%, 전체 자산 대비)<input type="number" step="0.5" min="0" inputmode="decimal" value="${tgt || ''}" placeholder="예: 5" onchange="setTarget('${h.id}', this.value)"></label></div>
-      <div class="pc-actions"><button class="mini" onclick="openMemo('${h.id}')">${h.memo && (h.memo.idea || h.memo.caution || h.memo.watch) ? '📝 메모 수정' : '📝 매수 메모'}</button><button class="mini buy" onclick="openBuy('${h.id}')">매수 기록</button><button class="mini sell" onclick="openSell('${h.id}')">매도 기록</button></div></div>`;
+      <div class="pc-actions"><button class="mini buy" onclick="openBuy('${h.id}')">매수 기록</button><button class="mini sell" onclick="openSell('${h.id}')">매도 기록</button></div></div>`;
   }).join('') + '</div>';
 }
 /* 투자 종목 메모: 매수 아이디어 · 주의할 점 · 지켜볼 점 */
 const MEMO_FIELDS = [['idea', '💡 매수 아이디어', '왜 샀나요? (핵심 논리, 기대하는 변화, 매력적인 이유)'], ['caution', '⚠️ 주의할 점', '이 논리가 틀리는 경우나 위험 요인 (실적 악화, 규제, 밸류에이션 등)'], ['watch', '👀 지켜볼 점', '정기적으로 확인할 지표·이벤트 (분기 실적, 신제품, 금리 등)']];
+const hasMemo = h => !!(h.memo && (h.memo.idea || h.memo.caution || h.memo.watch));
+const holdName = h => kindOf(h.account) === 'invest'                // 보유 종목 탭: 종목명을 누르면 매수 메모 창
+  ? `<a class="hname" onclick="openMemo('${h.id}')" title="매수 메모">${esc(h.name)}<span class="memo-ico ${hasMemo(h) ? 'on' : ''}">📝</span></a>` : esc(h.name);
 function memoBlock(h) {
   const m = h.memo; if (!m || !(m.idea || m.caution || m.watch)) return '';
   return `<div class="memo-box">${MEMO_FIELDS.filter(([k]) => m[k]).map(([k, name]) => `<div class="memo-row"><b>${name}</b><div>${esc(m[k])}</div></div>`).join('')}${m.at ? `<div class="memo-at">${esc(m.at)} 수정</div>` : ''}</div>`;
@@ -2175,7 +2181,7 @@ function renderHoldings() {
   document.getElementById('holdings').innerHTML = `<table class="hold"><thead><tr><th>계좌</th><th>종목</th><th>섹터</th><th>수량</th><th>평균매수가</th><th>현재가</th><th>평가금액</th><th>전체 비중</th><th>평가손익</th><th>수익률</th><th></th></tr></thead><tbody>` +
     items.map(({ h, a, val, pnl, ret, valKRW }) => `<tr>
       <td><span class="dot" style="--c:${a.color}"></span>${a.name}</td>
-      <td>${esc(h.name)}<span class="tag edit" onclick="editTicker('${h.id}')" title="티커 수정">${h.ticker ? esc(h.ticker) : '+ 티커'}</span>${posNote(h)}</td>
+      <td>${holdName(h)}<span class="tag edit" onclick="editTicker('${h.id}')" title="티커 수정">${h.ticker ? esc(h.ticker) : '+ 티커'}</span>${posNote(h)}</td>
       <td><input class="sec" list="sectorList" value="${esc(h.sector || '')}" placeholder="미분류" onchange="updateSector('${h.id}', this.value)" aria-label="${esc(h.name)} 섹터"></td>
       <td><input class="cur" type="number" step="any" min="0" value="${h.qty}" onchange="updateQty('${h.id}', this.value)" aria-label="${esc(h.name)} 수량"></td>
       <td><input class="cur" type="number" step="any" min="0" value="${h.avg}" onchange="updateAvg('${h.id}', this.value)" aria-label="${esc(h.name)} 평균 매수가"></td>
@@ -2186,7 +2192,7 @@ function renderHoldings() {
       <td class="${cls(ret)}">${fmtPct(ret)}</td>
       <td style="white-space:nowrap"><button class="mini buy" onclick="openBuy('${h.id}')">매수</button> <button class="mini sell" onclick="openSell('${h.id}')">매도</button> <button class="del" onclick="delHolding('${h.id}')" title="삭제">✕</button></td></tr>`).join('') + '</tbody></table>' +
     '<div class="hcards">' + items.map(({ h, a, val, pnl, ret, valKRW }) => `<div class="hcard">
-      <div class="hc-top"><div><span class="dot" style="--c:${a.color}"></span><b>${esc(h.name)}</b><span class="tag edit" onclick="editTicker('${h.id}')">${h.ticker ? esc(h.ticker) : '+ 티커'}</span>
+      <div class="hc-top"><div><span class="dot" style="--c:${a.color}"></span><b>${holdName(h)}</b><span class="tag edit" onclick="editTicker('${h.id}')">${h.ticker ? esc(h.ticker) : '+ 티커'}</span>
         <div class="hc-sub">${a.name} · 전체의 ${assets ? (valKRW / assets * 100).toFixed(1) : '0.0'}%</div>${posNote(h)}</div>
         <button class="del" onclick="delHolding('${h.id}')" title="삭제">✕</button></div>
       <div class="hc-mid"><div><span>평가금액</span><b>${fmtNum(val, a.cur)}</b></div>
