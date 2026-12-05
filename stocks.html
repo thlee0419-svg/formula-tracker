@@ -195,6 +195,28 @@
   .hname { cursor: pointer; font-weight: 600; text-decoration: underline dotted var(--text-muted); text-underline-offset: 3px; }
   .memo-ico { margin-left: 3px; font-size: 12px; opacity: .35; }
   .memo-ico.on { opacity: 1; }
+  .stk-head { display: flex; flex-direction: column; gap: 8px; margin-bottom: .75rem; }
+  .stk-head .btn { align-self: flex-start; }
+  .stk-title { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; font-size: 17px; }
+  .dl { display: block; font-size: 12.5px; color: var(--text-secondary); margin-bottom: 10px; }
+  .dl textarea, .dl input, .dl select, .stk-add input { width: 100%; padding: 8px 10px; border: 0.5px solid var(--border); border-radius: 8px; font-size: 14px; background: var(--surface); color: var(--text); font-family: inherit; }
+  .dl textarea { resize: vertical; margin-top: 4px; display: block; }
+  .dl input, .dl select { margin-top: 4px; }
+  .stk-add { display: flex; gap: 6px; margin-top: .5rem; }
+  .stk-add input { flex: 1; min-width: 0; }
+  .ck-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-bottom: 0.5px solid var(--border); font-size: 14px; }
+  .ck-row.past { opacity: .55; }
+  .ck-row label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+  .ck-row input[type=checkbox] { width: 18px; height: 18px; flex: none; padding: 0; margin: 0; }
+  .ck-done { text-decoration: line-through; color: var(--text-muted); }
+  .news-row { padding: 10px 0; border-bottom: 0.5px solid var(--border); }
+  .news-top { display: flex; align-items: center; gap: 6px; }
+  .news-top .del { margin-left: auto; }
+  .news-date { font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  .news-title { font-weight: 600; font-size: 14px; margin-top: 4px; overflow-wrap: anywhere; }
+  .news-title a { color: var(--accent); text-decoration: none; }
+  .news-cm { margin-top: 4px; font-size: 13px; color: var(--text-secondary); white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
+  .rec-row { padding: 6px 0; border-bottom: 0.5px solid var(--border); font-size: 13px; line-height: 1.5; overflow-wrap: anywhere; }
   .memo-box { margin-top: 8px; padding: 8px 10px; background: var(--surface-muted); border-radius: 8px; font-size: 12.5px; line-height: 1.55; }
   .memo-row + .memo-row { margin-top: 6px; }
   .memo-row b { display: block; font-size: 12px; color: var(--text-secondary); }
@@ -293,7 +315,7 @@
     <button data-page="trend" onclick="showPage('trend')"><span class="ic">📈</span><span>자산 추이</span></button>
     <button data-page="rec" onclick="showPage('rec')"><span class="ic">📝</span><span>기록</span></button>
     <button data-page="trade" onclick="showPage('trade')"><span class="ic">🎯</span><span>트레이딩</span></button>
-    <button data-page="invest" onclick="showPage('invest')"><span class="ic">🌱</span><span>투자</span></button>
+    <button data-page="invest" onclick="stockView = null; showPage('invest')"><span class="ic">📋</span><span>종목</span></button>
   </div>
 
   <section class="page" data-page="home">
@@ -430,6 +452,7 @@
   </section>
 
   <section class="page" data-page="invest">
+    <div id="ivDetail" style="display:none"></div>
     <div class="tabs" id="ivTabs"></div>
 
     <div id="ivPlans">
@@ -558,12 +581,12 @@ const ACCT = Object.fromEntries(ACCOUNTS.map(a => [a.id, a]));
 const LS_KEY = 'stockDashboardState', LS_URL = 'stockDashboardUrl';
 
 const DEFAULT_SECTORS = ['반도체','IT/소프트웨어','인터넷/플랫폼','2차전지','자동차','바이오/헬스케어','금융','에너지','소비재','통신','산업재','방산','부동산/리츠','ETF(지수)','ETF(섹터)','기타'];
-let state = { rate: 1400, holdings: [], realized: [], snapshots: [], daily: [], flows: [], cash: {}, plans: [], trades: [], journal: [], transfers: [], dividends: [], fees: { krComm: 0.015, krTax: 0.15, usComm: 0.25, usTax: 0 }, trade: { riskPct: 1, minRR: 2, maxPosPct: 30, weightPct: 5, base: 0 } };
+let state = { rate: 1400, holdings: [], realized: [], snapshots: [], daily: [], flows: [], cash: {}, plans: [], trades: [], journal: [], transfers: [], dividends: [], dossiers: {}, fees: { krComm: 0.015, krTax: 0.15, usComm: 0.25, usTax: 0 }, trade: { riskPct: 1, minRR: 2, maxPosPct: 30, weightPct: 5, base: 0 } };
 function normalize() {
   state.holdings = state.holdings || []; state.realized = state.realized || [];
   state.snapshots = state.snapshots || []; state.flows = state.flows || []; state.daily = state.daily || [];
   state.cash = state.cash || {};
-  state.plans = state.plans || []; state.trades = state.trades || []; state.journal = state.journal || []; state.transfers = state.transfers || []; state.dividends = state.dividends || [];
+  state.plans = state.plans || []; state.trades = state.trades || []; state.journal = state.journal || []; state.transfers = state.transfers || []; state.dividends = state.dividends || []; state.dossiers = state.dossiers || {};
   state.plans.forEach(p => { if (!p.account) p.account = 'mirae'; });          // 예전에 만든 후보는 미래에셋 계좌로
   state.fees = { krComm: 0.015, krTax: 0.15, usComm: 0.25, usTax: 0, ...(state.fees || {}) };
   state.trade = { riskPct: 1, minRR: 2, maxPosPct: 30, weightPct: 5, base: 0, ...(state.trade || {}) };
@@ -660,6 +683,7 @@ async function pushState() {
 function localHasExtra(local, remote) {                              // 이 기기에만 있고 시트에는 없는 기록이 있는지
   const idset = arr => new Set((arr || []).map(x => x.id));
   for (const k of ['journal', 'trades', 'realized', 'flows', 'transfers', 'dividends', 'plans']) { const r = idset(remote[k]); if ((local[k] || []).some(x => !r.has(x.id))) return true; }
+  const rd = remote.dossiers || {}; if (Object.keys(local.dossiers || {}).some(k => !(k in rd))) return true;
   const rh = new Map((remote.holdings || []).map(h => [h.id, h]));
   return (local.holdings || []).some(h => { const o = rh.get(h.id); return !o || Math.abs(o.qty - h.qty) > 1e-9 || Math.abs(o.avg - h.avg) > 1e-6; });
 }
@@ -889,7 +913,7 @@ function importJson(input) {
       const d = JSON.parse(r.result);
       if (!Array.isArray(d.holdings) || !Array.isArray(d.realized)) throw 0;
       if (!confirm('현재 데이터를 가져온 파일로 덮어쓸까요?')) return;
-      state = { rate: Number(d.rate) || 1400, holdings: d.holdings, realized: d.realized, snapshots: Array.isArray(d.snapshots) ? d.snapshots : [], flows: Array.isArray(d.flows) ? d.flows : [], daily: Array.isArray(d.daily) ? d.daily : [], cash: d.cash || {}, plans: Array.isArray(d.plans) ? d.plans : [], trades: Array.isArray(d.trades) ? d.trades : [], journal: Array.isArray(d.journal) ? d.journal : [], transfers: Array.isArray(d.transfers) ? d.transfers : [], dividends: Array.isArray(d.dividends) ? d.dividends : [], fees: d.fees || {}, trade: d.trade || {} };
+      state = { rate: Number(d.rate) || 1400, holdings: d.holdings, realized: d.realized, snapshots: Array.isArray(d.snapshots) ? d.snapshots : [], flows: Array.isArray(d.flows) ? d.flows : [], daily: Array.isArray(d.daily) ? d.daily : [], cash: d.cash || {}, plans: Array.isArray(d.plans) ? d.plans : [], trades: Array.isArray(d.trades) ? d.trades : [], journal: Array.isArray(d.journal) ? d.journal : [], transfers: Array.isArray(d.transfers) ? d.transfers : [], dividends: Array.isArray(d.dividends) ? d.dividends : [], dossiers: d.dossiers && typeof d.dossiers === 'object' ? d.dossiers : {}, fees: d.fees || {}, trade: d.trade || {} };
       normalize();
       persist(); render();
     } catch (e) { alert('올바른 백업 파일이 아닙니다.'); }
@@ -966,6 +990,7 @@ function delRealized(id) {
 function setFilter(f) { filter = f; render(); }
 const PAGES = ['home', 'holdings', 'trend', 'rec', 'trade', 'invest'], LS_PAGE = 'stockDashboardPage';
 function showPage(name, rerender = true) {
+  if (name !== 'invest') stockView = null;
   if (name === 'monthly') { name = 'trend'; tMode = 'perf'; }      // 예전에 저장된 탭 이름
   if (name === 'money') { name = 'rec'; recTab = 'flows'; }
   if (!PAGES.includes(name)) name = 'home';
@@ -1636,7 +1661,14 @@ function renderTrade() {
 }
 function renderInvest() {
   ensureForms();
-  const tabs = [['plans', '🌱 투자 관심 종목'], ['hold', '📈 보유 현황']];
+  const det = document.getElementById('ivDetail');
+  if (stockView) {
+    ['ivTabs', 'ivPlans', 'ivHold'].forEach(i => document.getElementById(i).style.display = 'none'); det.style.display = '';
+    if (!det.contains(document.activeElement)) renderStockDetail();     // 입력 중에는 화면을 다시 그리지 않음
+    return;
+  }
+  det.style.display = 'none'; document.getElementById('ivTabs').style.display = '';
+  const tabs = [['plans', '🌱 관심 종목'], ['hold', '📈 보유 종목']];
   document.getElementById('ivTabs').innerHTML = tabs.map(([id, name]) => `<button class="tab ${ivTab === id ? 'active' : ''}" onclick="setIvTab('${id}')">${name}</button>`).join('');
   document.getElementById('ivPlans').style.display = ivTab === 'plans' ? '' : 'none';
   document.getElementById('ivHold').style.display = ivTab === 'hold' ? '' : 'none';
@@ -1674,7 +1706,7 @@ function renderPlans(kind) {
     return `<div class="pcard ${c.valid ? '' : 'invalid'}">
       <div class="pc-top"><div><span class="dot" style="--c:${a.color}"></span><span class="pc-title">${esc(p.name)}</span>${p.ticker ? `<span class="tag">${esc(p.ticker)}</span>` : ''}${kind === 'invest' ? `<span class="pill">${a.name}</span>` : ''}<span class="pill">${esc(p.setup || '기타')}</span>${p.sector ? `<span class="pill">${esc(p.sector)}</span>` : ''}
         ${c.valid ? (c.rr !== null ? `<span class="pill ${pass ? 'ok' : 'warn'}">손익비 ${c.rr.toFixed(2)}:1 ${pass ? '✔' : '미달'}</span>` : '') : '<span class="pill bad">가격 확인 필요</span>'}</div>
-        <div><button class="icon-btn" onclick="editPlan('${p.id}')" title="수정">✎</button><button class="icon-btn" onclick="delPlan('${p.id}')" title="삭제">✕</button></div></div>
+        <div>${kind === 'invest' ? `<button class="icon-btn" onclick="openStock('plan','${p.id}')" title="종목 상세">📄</button>` : ''}<button class="icon-btn" onclick="editPlan('${p.id}')" title="수정">✎</button><button class="icon-btn" onclick="delPlan('${p.id}')" title="삭제">✕</button></div></div>
       <div class="pc-levels">
         <div><span>매수가${staged ? ' (평균)' : ''}</span><b>${fm(c.valid ? c.entry : p.entry)}</b></div>
         <div><span>손절가</span><b class="${p.stop > 0 ? 'down' : ''}">${p.stop > 0 ? fm(p.stop) : '-'}</b>${c.valid && c.stopPct !== null ? `<small class="down">-${c.stopPct.toFixed(1)}%</small>` : ''}</div>
@@ -1759,28 +1791,103 @@ function renderHold() {                                           // 투자: NH�
       <div class="pc-actions"><button class="mini buy" onclick="openBuy('${h.id}')">매수 기록</button><button class="mini sell" onclick="openSell('${h.id}')">매도 기록</button></div></div>`;
   }).join('') + '</div>';
 }
-/* 투자 종목 메모: 매수 아이디어 · 주의할 점 · 지켜볼 점 */
-const MEMO_FIELDS = [['idea', '💡 매수 아이디어', '왜 샀나요? (핵심 논리, 기대하는 변화, 매력적인 이유)'], ['caution', '⚠️ 주의할 점', '이 논리가 틀리는 경우나 위험 요인 (실적 악화, 규제, 밸류에이션 등)'], ['watch', '👀 지켜볼 점', '정기적으로 확인할 지표·이벤트 (분기 실적, 신제품, 금리 등)']];
-const hasMemo = h => !!(h.memo && (h.memo.idea || h.memo.caution || h.memo.watch));
-const holdName = h => kindOf(h.account) === 'invest'                // 보유 종목 탭: 종목명을 누르면 매수 메모 창
-  ? `<a class="hname" onclick="openMemo('${h.id}')" title="매수 메모">${esc(h.name)}<span class="memo-ico ${hasMemo(h) ? 'on' : ''}">📝</span></a>` : esc(h.name);
+/* ---------- 종목 상세 페이지 (관심 종목 · 보유 종목 공통) ---------- */
+let stockView = null;                                              // { type: 'plan' | 'hold', id }
+const MEMO_FIELDS = [['idea', '💡 매수 아이디어', '왜 사고 싶은가요? (핵심 논리, 기대하는 변화)'], ['caution', '⚠️ 주의할 점', '이 논리가 틀릴 수 있는 경우, 위험 요인'], ['watch', '👀 지켜볼 점', '정기적으로 확인할 지표·이벤트']];
+const IMPACT = { pos: ['긍정', 'ok'], neg: ['부정', 'bad'], neu: ['중립', ''] };
+function stockCtx(v) {                                             // 보기 대상 → 보유·관심 정보와 메모 키
+  let h = null, p = null;
+  if (v.type === 'hold') { h = state.holdings.find(x => x.id === v.id); p = h && h.planId ? state.plans.find(x => x.id === h.planId) || null : null; }
+  else { p = state.plans.find(x => x.id === v.id); h = p && p.holdingId ? state.holdings.find(x => x.id === p.holdingId) || null : null; }
+  if (!h && !p) return null;
+  return { h, p, key: h ? (h.planId || h.id) : p.id, acct: (h || p).account, name: (h || p).name };
+}
+const holdingKey = h => h.planId || h.id;
+function infoOf(key, h, p) {                                       // 저장된 상세 정보. 없으면 예전 메모나 관심 종목의 투자 근거를 가져옴
+  const d = state.dossiers[key]; if (d) return d;
+  const m = (h && h.memo) || {};
+  return { idea: m.idea || (p && p.note) || '', caution: m.caution || '', watch: m.watch || '' };
+}
+function dossier(key) {                                            // 수정할 때만 만든다
+  if (!state.dossiers[key]) { const c = stockCtx(stockView), i = infoOf(key, c && c.h, c && c.p); state.dossiers[key] = { idea: i.idea, caution: i.caution, watch: i.watch }; }
+  return state.dossiers[key];
+}
+const hasMemo = h => { const i = infoOf(holdingKey(h), h, h.planId && state.plans.find(x => x.id === h.planId)); return !!(i.idea || i.caution || i.watch); };
+const holdName = h => kindOf(h.account) === 'invest'                // 보유 종목 탭: 종목명을 누르면 종목 상세 페이지
+  ? `<a class="hname" onclick="openStock('hold','${h.id}')" title="종목 상세">${esc(h.name)}<span class="memo-ico ${hasMemo(h) ? 'on' : ''}">📝</span></a>` : esc(h.name);
 function memoBlock(h) {
-  const m = h.memo; if (!m || !(m.idea || m.caution || m.watch)) return '';
-  return `<div class="memo-box">${MEMO_FIELDS.filter(([k]) => m[k]).map(([k, name]) => `<div class="memo-row"><b>${name}</b><div>${esc(m[k])}</div></div>`).join('')}${m.at ? `<div class="memo-at">${esc(m.at)} 수정</div>` : ''}</div>`;
+  const m = infoOf(holdingKey(h), h, h.planId && state.plans.find(x => x.id === h.planId));
+  if (!(m.idea || m.caution || m.watch)) return '';
+  return `<div class="memo-box">${MEMO_FIELDS.filter(([k]) => m[k]).map(([k, name]) => `<div class="memo-row"><b>${name}</b><div>${esc(m[k])}</div></div>`).join('')}</div>`;
 }
-function openMemo(id) {
-  const h = state.holdings.find(x => x.id === id); if (!h) return;
-  const m = h.memo || {};
-  openDlg(`<h3>매수 메모 — ${esc(h.name)}</h3>
-    <div class="note" style="margin:0 0 .75rem">${ACCT[h.account].name} · 길게 투자하는 종목의 생각을 정리해 두세요. 나중에 매도 여부를 판단할 때 기준이 돼요.</div>
-    ${MEMO_FIELDS.map(([k, name, ph]) => `<label>${name}<textarea id="memo_${k}" rows="3" placeholder="${ph}">${esc(m[k] || '')}</textarea></label>`).join('')}
-    <div class="dlg-actions"><button class="btn ghost" onclick="closeDlg()">취소</button><button class="btn" onclick="saveMemo('${id}')">저장</button></div>`);
+function openStock(type, id) {
+  const v = { type, id }; if (!stockCtx(v)) return;
+  if (type === 'plan') { const p = state.plans.find(x => x.id === id); if (p && p.holdingId && state.holdings.some(h => h.id === p.holdingId)) v.type = 'hold', v.id = p.holdingId; }
+  stockView = v; ivTab = v.type === 'hold' ? 'hold' : 'plans';
+  try { history.pushState({ stock: 1 }, ''); } catch (e) {}
+  showPage('invest'); window.scrollTo(0, 0);
 }
-function saveMemo(id) {
-  const h = state.holdings.find(x => x.id === id); if (!h) return;
-  const m = { at: todayStr() }; MEMO_FIELDS.forEach(([k]) => m[k] = val('memo_' + k).trim());
-  if (m.idea || m.caution || m.watch) h.memo = m; else delete h.memo;
-  closeDlg(); persist(); render();
+function closeStock() { if (history.state && history.state.stock) history.back(); else { stockView = null; render(); } }
+window.addEventListener('popstate', () => { if (stockView) { stockView = null; render(); window.scrollTo(0, 0); } });
+function setInfo(field, value) { const c = stockCtx(stockView); if (!c) return; const d = dossier(c.key); d[field] = value.trim(); d.at = todayStr(); persist(); }
+function redrawStock() { persist(); const det = document.getElementById('ivDetail'); if (document.activeElement && det.contains(document.activeElement)) document.activeElement.blur(); renderStockDetail(); }
+function listOf(field) { const c = stockCtx(stockView); const d = dossier(c.key); return d[field] = d[field] || []; }
+function addCheck() { const t = val('ckNew').trim(); if (!t) return; listOf('checklist').push({ id: uid(), text: t, done: false }); redrawStock(); }
+function toggleCheck(id) { const x = listOf('checklist').find(i => i.id === id); if (x) x.done = !x.done; redrawStock(); }
+function delCheck(id) { const d = dossier(stockCtx(stockView).key); d.checklist = (d.checklist || []).filter(i => i.id !== id); redrawStock(); }
+function addEvent() { const date = val('evDate'), title = val('evTitle').trim(); if (!date || !title) { alert('날짜와 내용을 입력해 주세요.'); return; } listOf('events').push({ id: uid(), date, title }); redrawStock(); }
+function delEvent(id) { const d = dossier(stockCtx(stockView).key); d.events = (d.events || []).filter(i => i.id !== id); redrawStock(); }
+function addNews() {
+  const title = val('nwTitle').trim(), url = val('nwUrl').trim(), date = val('nwDate') || todayStr();
+  if (!title) { alert('뉴스 제목이나 한 줄 요약을 입력해 주세요.'); return; }
+  if (url && !/^https?:\/\//i.test(url)) { alert('링크는 http:// 또는 https://로 시작해야 해요.'); return; }
+  listOf('news').push({ id: uid(), date, title, url, comment: val('nwComment').trim(), impact: val('nwImpact') || 'neu' }); redrawStock();
+}
+function delNews(id) { if (!confirm('이 뉴스 기록을 삭제할까요?')) return; const d = dossier(stockCtx(stockView).key); d.news = (d.news || []).filter(i => i.id !== id); redrawStock(); }
+function stockRecords(c) {                                          // 이 종목의 매매 일지와 배당
+  const same = x => x.account === c.acct && x.name === c.name;
+  const rows = state.journal.filter(e => e.type !== 'note' && (e.holdingId && c.h ? e.holdingId === c.h.id : same(e))).map(e => ({ date: e.date, text: `${e.type === 'buy' ? '매수' : '매도'} ${fmtCash(e.price || 0, e.account)} × ${(e.qty || 0).toLocaleString('ko-KR', { maximumFractionDigits: 4 })}주${e.type === 'sell' && typeof e.pnl === 'number' ? ` · 실현 ${sgn(e.pnl, e.account)}` : ''}${e.reason ? ` — ${esc(e.reason)}` : ''}` }))
+    .concat(state.dividends.filter(same).map(d => ({ date: d.date, text: `배당 +${fmtCash(d.net, d.account)} (세후)` })));
+  return rows.sort((a, b) => b.date.localeCompare(a.date));
+}
+function renderStockDetail() {
+  const det = document.getElementById('ivDetail'), c = stockView && stockCtx(stockView);
+  if (!c) { stockView = null; det.style.display = 'none'; renderInvest(); return; }
+  const { h, p } = c, a = ACCT[c.acct], fm = v => fmtCash(v, c.acct), d = infoOf(c.key, h, p), today = todayStr();
+  const status = h ? '보유 중' : ({ watch: '관찰 중', ready: '매수 대기', dropped: '폐기', entered: '매수 완료' }[p.status] || '관심');
+  let sum = '';
+  if (h) {
+    const ret = h.avg ? (h.cur - h.avg) / h.avg * 100 : 0, pnl = (h.cur - h.avg) * h.qty;
+    sum = `<div class="pc-levels"><div><span>평균가</span><b>${fm(h.avg)}</b></div><div><span>현재가</span><b class="${cls(ret)}">${fm(h.cur)}</b><small class="${cls(ret)}">${fmtPct(ret)}</small></div><div><span>수량</span><b>${h.qty.toLocaleString('ko-KR', { maximumFractionDigits: 4 })}주</b></div><div><span>평가손익</span><b class="${cls(pnl)}">${sgn(pnl, c.acct)}</b></div></div>`;
+  } else if (p) {
+    sum = `<div class="pc-levels"><div><span>관심 매수가</span><b>${fm(p.entry || 0)}</b></div><div><span>현재가</span><b>${p.cur > 0 ? fm(p.cur) : '-'}</b></div><div><span>목표가</span><b class="up">${p.t1 > 0 ? fm(p.t1) : '-'}</b></div><div><span>손절가</span><b class="down">${p.stop > 0 ? fm(p.stop) : '-'}</b></div></div>`;
+  }
+  const ta = (k, label, ph, rows) => `<label class="dl">${label}<textarea rows="${rows || 3}" placeholder="${ph}" onchange="setInfo('${k}', this.value)">${esc(d[k] || '')}</textarea></label>`;
+  const checks = d.checklist || [], events = (d.events || []).slice().sort((x, y) => x.date.localeCompare(y.date)), news = (d.news || []).slice().sort((x, y) => y.date.localeCompare(x.date));
+  const dday = dt => { const n = Math.round((new Date(dt + 'T00:00:00') - new Date(today + 'T00:00:00')) / 86400000); return n === 0 ? 'D-day' : n > 0 ? `D-${n}` : `${-n}일 지남`; };
+  const recs = stockRecords(c);
+  det.innerHTML = `
+    <div class="stk-head"><button class="btn ghost" onclick="closeStock()">← 목록</button>
+      <div class="stk-title"><span class="dot" style="--c:${a.color}"></span><b>${esc(c.name)}</b>${(h || p).ticker ? `<span class="tag">${esc((h || p).ticker)}</span>` : ''}<span class="pill">${a.name}</span><span class="pill ${h ? 'ok' : ''}">${status}</span>${(h || p).sector ? `<span class="pill">${esc((h || p).sector)}</span>` : ''}</div></div>
+    ${sum ? `<div class="card">${sum}</div>` : ''}
+    <div class="card"><div class="card-label">매수 아이디어 · 주의할 점 · 지켜볼 점</div>${MEMO_FIELDS.map(([k, name, ph]) => ta(k, name, ph)).join('')}${d.at ? `<div class="memo-at">${esc(d.at)} 수정</div>` : ''}</div>
+    <div class="card"><div class="card-label">종목 정보</div>${ta('summary', '🏢 사업 요약 · 핵심 지표', '무엇으로 돈을 버는 회사인가요? PER·배당 등 핵심 숫자', 4)}${ta('refs', '🔗 경쟁사 · 참고 자료', '경쟁사, 참고 링크 등', 3)}</div>
+    <div class="card"><div class="card-label">✅ 체크리스트</div>
+      ${checks.length ? checks.map(i => `<div class="ck-row"><label><input type="checkbox" ${i.done ? 'checked' : ''} onchange="toggleCheck('${i.id}')"> <span class="${i.done ? 'ck-done' : ''}">${esc(i.text)}</span></label><button class="del" onclick="delCheck('${i.id}')" title="삭제">✕</button></div>`).join('') : '<div class="empty" style="padding:.5rem 0">확인할 항목을 추가해 보세요. (예: 분기 실적에서 마진 유지 확인)</div>'}
+      <div class="stk-add"><input id="ckNew" placeholder="확인할 항목" onkeydown="if(event.key==='Enter')addCheck()"><button class="btn" onclick="addCheck()">추가</button></div></div>
+    <div class="card"><div class="card-label">📅 이벤트 일정</div>
+      ${events.length ? events.map(e => `<div class="ck-row ${e.date < today ? 'past' : ''}"><span><b>${esc(e.date)}</b> ${esc(e.title)} <span class="pill ${e.date < today ? '' : 'warn'}">${dday(e.date)}</span></span><button class="del" onclick="delEvent('${e.id}')" title="삭제">✕</button></div>`).join('') : '<div class="empty" style="padding:.5rem 0">실적 발표, 배당락일 같은 일정을 적어 두세요.</div>'}
+      <div class="stk-add"><input type="date" id="evDate" value="${today}"><input id="evTitle" placeholder="예: 3분기 실적 발표"><button class="btn" onclick="addEvent()">추가</button></div></div>
+    <div class="card"><div class="card-label">📰 뉴스 팔로우업</div>
+      <div class="stk-news">
+        <div class="dlg-row"><label class="dl">날짜<input type="date" id="nwDate" value="${today}"></label><label class="dl">영향<select id="nwImpact"><option value="neu">중립</option><option value="pos">긍정</option><option value="neg">부정</option></select></label></div>
+        <label class="dl">제목 · 한 줄 요약<input id="nwTitle" placeholder="예: HBM4 퀄 테스트 통과 소식"></label>
+        <label class="dl">링크 (선택)<input id="nwUrl" inputmode="url" placeholder="https://"></label>
+        <label class="dl">내 코멘트 (번역 요약, 투자에 미치는 영향 등)<textarea id="nwComment" rows="3"></textarea></label>
+        <button class="btn" onclick="addNews()">뉴스 기록</button></div>
+      <div style="margin-top:.75rem">${news.length ? news.map(n => `<div class="news-row"><div class="news-top"><span class="news-date">${esc(n.date)}</span><span class="pill ${IMPACT[n.impact] ? IMPACT[n.impact][1] : ''}">${IMPACT[n.impact] ? IMPACT[n.impact][0] : '중립'}</span><button class="del" onclick="delNews('${n.id}')" title="삭제">✕</button></div>
+        <div class="news-title">${/^https?:\/\//i.test(n.url || '') ? `<a href="${esc(n.url)}" target="_blank" rel="noopener noreferrer">${esc(n.title)} ↗</a>` : esc(n.title)}</div>${n.comment ? `<div class="news-cm">${esc(n.comment)}</div>` : ''}</div>`).join('') : '<div class="empty">아직 뉴스 기록이 없어요.</div>'}</div></div>
+    <div class="card"><div class="card-label">🧾 이 종목의 거래 · 배당 기록</div>${recs.length ? recs.map(r => `<div class="rec-row"><span class="news-date">${esc(r.date)}</span> ${r.text}</div>`).join('') : '<div class="empty" style="padding:.5rem 0">아직 거래 기록이 없어요.</div>'}</div>`;
 }
 
 function reviewStats(trades) {
