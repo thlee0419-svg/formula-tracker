@@ -1776,7 +1776,7 @@ function renderHold() {                                           // 투자: NH�
       else status = '<span class="pill good">목표 비중 근접</span>';
     }
     return `<div class="pcard">
-      <div class="pc-top"><div><span class="dot" style="--c:${a.color}"></span><span class="pc-title">${esc(h.name)}</span>${h.ticker ? `<span class="tag">${esc(h.ticker)}</span>` : ''}<span class="pill">${a.name}</span>${h.setup ? `<span class="pill">${esc(h.setup)}</span>` : ''}${h.sector ? `<span class="pill">${esc(h.sector)}</span>` : ''}</div></div>
+      <div class="pc-top"><div><span class="dot" style="--c:${a.color}"></span><span class="pc-title">${holdName(h)}</span>${h.ticker ? `<span class="tag">${esc(h.ticker)}</span>` : ''}<span class="pill">${a.name}</span>${h.setup ? `<span class="pill">${esc(h.setup)}</span>` : ''}${h.sector ? `<span class="pill">${esc(h.sector)}</span>` : ''}</div></div>
       <div class="pc-levels">
         <div><span>평균가</span><b>${fm(h.avg)}</b></div>
         <div><span>현재가</span><b class="${cls(ret)}">${fm(h.cur)}</b><small class="${cls(ret)}">${fmtPct(ret)}</small></div>
@@ -1788,7 +1788,7 @@ function renderHold() {                                           // 투자: NH�
       ${gap ? `<div class="pc-line">${gap}</div>` : ''}
       ${memoBlock(h)}
       <div class="hc-grid"><label>목표 비중 (%, 전체 자산 대비)<input type="number" step="0.5" min="0" inputmode="decimal" value="${tgt || ''}" placeholder="예: 5" onchange="setTarget('${h.id}', this.value)"></label></div>
-      <div class="pc-actions"><button class="mini buy" onclick="openBuy('${h.id}')">매수 기록</button><button class="mini sell" onclick="openSell('${h.id}')">매도 기록</button></div></div>`;
+      <div class="pc-actions"><button class="mini" onclick="openStock('hold','${h.id}')">📄 상세</button><button class="mini buy" onclick="openBuy('${h.id}')">매수 기록</button><button class="mini sell" onclick="openSell('${h.id}')">매도 기록</button></div></div>`;
   }).join('') + '</div>';
 }
 /* ---------- 종목 상세 페이지 (관심 종목 · 보유 종목 공통) ---------- */
