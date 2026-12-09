@@ -501,7 +501,7 @@
 
   <div id="recFlows" style="display:none">
   <div class="card">
-    <div class="card-label">계좌 간 이체 (원화 계좌끼리)</div>
+    <div class="card-label">계좌 간 이체 (원화로 이체 · 신한은 원화 입금)</div>
     <div class="form-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1.4fr) minmax(0,1fr) minmax(0,.8fr) minmax(0,1.2fr) auto">
       <div class="field"><label>날짜</label><input type="date" id="tDate"></div>
       <div class="field"><label>보내는 계좌</label><select id="tFrom" onchange="xferPreview()"></select></div>
@@ -512,7 +512,7 @@
       <button class="btn" onclick="addTransfer()">이체 기록</button>
     </div>
     <div class="plan-preview" id="xferPreview">이체 금액은 받는 계좌에 들어간 금액이고, 수수료는 보내는 계좌에서 따로 빠져나간 금액이에요.</div>
-    <div class="note">이체는 총자산과 총손익을 바꾸지 않고, 계좌별 손익만 보정해요. 수수료는 보내는 계좌의 손실로 반영되고 "누적 출금(회수)"에는 들어가지 않아요. 현금 잔고는 직접 고쳐 주세요. (신한 달러 계좌와의 환전 이체는 지원하지 않아요.)</div>
+    <div class="note">이체는 총자산과 총손익을 바꾸지 않고, 계좌별 손익만 보정해요. 수수료는 보내는 계좌의 손실로 반영되고 "누적 출금(회수)"에는 들어가지 않아요. 현금 잔고는 직접 고쳐 주세요. 신한으로 보낼 때는 원화로 이체하고, 신한 앱에서 달러로 환전한 뒤 아래 "신한 환전 기록"에 반영해 주세요. 환전 전까지는 신한의 "원화 예수금(환전 대기)"로 자산에 잡혀요.</div>
   </div>
 
   <div class="card">
@@ -528,6 +528,14 @@
     <div class="table-scroll" id="flows" style="margin-top:1rem"></div>
     <div class="card-label" style="margin:1.25rem 0 .6rem">계좌별 현금 잔고 (매도 후 남겨 둔 현금)</div>
     <div class="cash-grid" id="cashGrid"></div>
+    <div class="card-label" style="margin:1.25rem 0 .6rem">신한 환전 기록 (원화 → 달러)</div>
+    <div class="form-grid" style="grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1fr) auto">
+      <div class="field"><label>사용한 원화 (원)</label><input type="number" id="fxKrw" min="0" step="any" inputmode="decimal" oninput="fxPreview()"></div>
+      <div class="field"><label>받은 달러 (USD)</label><input type="number" id="fxUsd" min="0" step="any" inputmode="decimal" oninput="fxPreview()"></div>
+      <div class="field"><label>적용 환율 (자동)</label><input id="fxRate" readonly placeholder="-"></div>
+      <button class="btn" onclick="applyFx()">환전 반영</button>
+    </div>
+    <div class="plan-preview" id="fxPreview">신한 앱에서 환전한 뒤 쓴 원화와 받은 달러를 입력하면, 원화 예수금은 줄고 달러 예수금은 늘어요. 환율 차이나 수수료는 신한 손익에 자연스럽게 반영돼요.</div>
     <div class="note">입금 기록이 있는 계좌는 <b>입출금 기준 손익 = 평가금액 + 현금 + 누적 출금 − 누적 입금</b>으로 계산해요. 그래서 수익금을 출금해도 성과가 줄지 않아요. 처음 넣은 원금도 "입금"으로 한 번 기록해 주세요. 입금 기록이 없는 계좌는 기존 방식(평가손익 + 누적 실현손익)을 그대로 써요.</div>
   </div>
   </div>
@@ -581,11 +589,11 @@ const ACCT = Object.fromEntries(ACCOUNTS.map(a => [a.id, a]));
 const LS_KEY = 'stockDashboardState', LS_URL = 'stockDashboardUrl';
 
 const DEFAULT_SECTORS = ['반도체','IT/소프트웨어','인터넷/플랫폼','2차전지','자동차','바이오/헬스케어','금융','에너지','소비재','통신','산업재','방산','부동산/리츠','ETF(지수)','ETF(섹터)','기타'];
-let state = { rate: 1400, holdings: [], realized: [], snapshots: [], daily: [], flows: [], cash: {}, plans: [], trades: [], journal: [], transfers: [], dividends: [], dossiers: {}, fees: { krComm: 0.015, krTax: 0.15, usComm: 0.25, usTax: 0 }, trade: { riskPct: 1, minRR: 2, maxPosPct: 30, weightPct: 5, base: 0 } };
+let state = { rate: 1400, holdings: [], realized: [], snapshots: [], daily: [], flows: [], cash: {}, plans: [], trades: [], journal: [], transfers: [], dividends: [], dossiers: {}, krwCash: {}, fees: { krComm: 0.015, krTax: 0.15, usComm: 0.25, usTax: 0 }, trade: { riskPct: 1, minRR: 2, maxPosPct: 30, weightPct: 5, base: 0 } };
 function normalize() {
   state.holdings = state.holdings || []; state.realized = state.realized || [];
   state.snapshots = state.snapshots || []; state.flows = state.flows || []; state.daily = state.daily || [];
-  state.cash = state.cash || {};
+  state.cash = state.cash || {}; state.krwCash = state.krwCash || {};
   state.plans = state.plans || []; state.trades = state.trades || []; state.journal = state.journal || []; state.transfers = state.transfers || []; state.dividends = state.dividends || []; state.dossiers = state.dossiers || {};
   state.plans.forEach(p => { if (!p.account) p.account = 'mirae'; });          // 예전에 만든 후보는 미래에셋 계좌로
   state.fees = { krComm: 0.015, krTax: 0.15, usComm: 0.25, usTax: 0, ...(state.fees || {}) };
@@ -913,7 +921,7 @@ function importJson(input) {
       const d = JSON.parse(r.result);
       if (!Array.isArray(d.holdings) || !Array.isArray(d.realized)) throw 0;
       if (!confirm('현재 데이터를 가져온 파일로 덮어쓸까요?')) return;
-      state = { rate: Number(d.rate) || 1400, holdings: d.holdings, realized: d.realized, snapshots: Array.isArray(d.snapshots) ? d.snapshots : [], flows: Array.isArray(d.flows) ? d.flows : [], daily: Array.isArray(d.daily) ? d.daily : [], cash: d.cash || {}, plans: Array.isArray(d.plans) ? d.plans : [], trades: Array.isArray(d.trades) ? d.trades : [], journal: Array.isArray(d.journal) ? d.journal : [], transfers: Array.isArray(d.transfers) ? d.transfers : [], dividends: Array.isArray(d.dividends) ? d.dividends : [], dossiers: d.dossiers && typeof d.dossiers === 'object' ? d.dossiers : {}, fees: d.fees || {}, trade: d.trade || {} };
+      state = { rate: Number(d.rate) || 1400, holdings: d.holdings, realized: d.realized, snapshots: Array.isArray(d.snapshots) ? d.snapshots : [], flows: Array.isArray(d.flows) ? d.flows : [], daily: Array.isArray(d.daily) ? d.daily : [], cash: d.cash || {}, krwCash: d.krwCash && typeof d.krwCash === 'object' ? d.krwCash : {}, plans: Array.isArray(d.plans) ? d.plans : [], trades: Array.isArray(d.trades) ? d.trades : [], journal: Array.isArray(d.journal) ? d.journal : [], transfers: Array.isArray(d.transfers) ? d.transfers : [], dividends: Array.isArray(d.dividends) ? d.dividends : [], dossiers: d.dossiers && typeof d.dossiers === 'object' ? d.dossiers : {}, fees: d.fees || {}, trade: d.trade || {} };
       normalize();
       persist(); render();
     } catch (e) { alert('올바른 백업 파일이 아닙니다.'); }
@@ -1031,7 +1039,7 @@ function compute() {
   const total = { value:0, cost:0, realized:0, cash:0, dep:0, wd:0, perf:0, base:0, div:0 };
   ACCOUNTS.forEach(a => {
     const p = per[a.id];
-    p.cash = toKRW(Number(state.cash[a.id]) || 0, a.id);
+    p.cash = toKRW(Number(state.cash[a.id]) || 0, a.id) + (Number(state.krwCash[a.id]) || 0);   // 달러 계좌의 환전 대기 원화 포함
     p.dep = flowSum(a.id, 'in'); p.wd = flowSum(a.id, 'out');
     const xs = xferSum(a.id); p.tIn = xs.in; p.tOut = xs.out; p.fee = xs.fee;
     p.hasDep = hasDepOf(a.id); p.div = divSum(a.id);
@@ -1146,10 +1154,29 @@ function renderCashSection() {
     ids.map(a => { const v = Number(state.cash[a.id]) || 0, krw = toKRW(v, a.id);
       return `<div class="cash-row"><span><span class="dot" style="--c:${a.color}"></span>${a.name}${a.cur === 'USD' ? ' <span class="sub">(USD)</span>' : ''}</span>
         <input type="number" min="0" step="any" inputmode="decimal" value="${v || ''}" placeholder="0" onchange="setCash('${a.id}', this.value)" aria-label="${a.name} 현금 잔고">
-        <span class="sub">${a.cur === 'USD' ? '≈ ' + fmtKRW(krw) + ' · ' : ''}전체 자산의 ${assets ? (krw / assets * 100).toFixed(1) : '0.0'}%</span></div>`; }).join('') +
+        <span class="sub">${a.cur === 'USD' ? '≈ ' + fmtKRW(krw) + ' · ' : ''}전체 자산의 ${assets ? (krw / assets * 100).toFixed(1) : '0.0'}%</span></div>`
+      + (a.cur === 'USD' ? `<div class="cash-row"><span class="sub" style="padding-left:14px">└ 원화 예수금 (환전 대기)</span>
+        <input type="number" min="0" step="any" inputmode="decimal" value="${state.krwCash[a.id] || ''}" placeholder="0" onchange="setKrwCash('${a.id}', this.value)" aria-label="${a.name} 원화 예수금">
+        <span class="sub">전체 자산의 ${assets ? ((Number(state.krwCash[a.id]) || 0) / assets * 100).toFixed(1) : '0.0'}%</span></div>` : ''); }).join('') +
     `<div class="note">현금 합계 <b>${fmtKRW(total.cash)}</b> · 총자산, 계좌 비중, 섹터 도넛의 "현금", 트레이딩 기준 금액에 반영돼요. 매매할 때마다 직접 고쳐 주세요.</div>`;
 }
 
+function setKrwCash(id, v) { const n = parseFloat(v); state.krwCash[id] = n >= 0 ? n : 0; persist(); render(); }
+function fxAcct() { return (ACCOUNTS.find(a => a.cur === 'USD') || {}).id; }
+function fxPreview() {
+  const krw = num('fxKrw'), usd = num('fxUsd'), id = fxAcct(), have = Number(state.krwCash[id]) || 0, el = document.getElementById('fxPreview');
+  document.getElementById('fxRate').value = krw > 0 && usd > 0 ? (krw / usd).toFixed(2) + '원/$' : '';
+  if (!(krw > 0 && usd > 0)) { el.textContent = '신한 앱에서 환전한 뒤 쓴 원화와 받은 달러를 입력하면, 원화 예수금은 줄고 달러 예수금은 늘어요. 환율 차이나 수수료는 신한 손익에 자연스럽게 반영돼요.'; return; }
+  el.innerHTML = `원화 예수금 ${won(have)} → <b>${won(Math.max(0, have - krw))}</b>, 달러 예수금 +<b>$${usd.toLocaleString('en-US', { maximumFractionDigits: 2 })}</b>` + (krw > have ? ` <span class="down">(대기 중인 원화보다 많이 썼어요. 부족분은 무시해요)</span>` : '');
+}
+function applyFx() {
+  const krw = num('fxKrw'), usd = num('fxUsd'), id = fxAcct();
+  if (!id || !(krw > 0) || !(usd > 0)) { alert('사용한 원화와 받은 달러를 입력해 주세요.'); return; }
+  state.krwCash[id] = Math.max(0, Math.round(((Number(state.krwCash[id]) || 0) - krw) * 100) / 100);
+  state.cash[id] = Math.round(((Number(state.cash[id]) || 0) + usd) * 100) / 100;
+  document.getElementById('fxKrw').value = ''; document.getElementById('fxUsd').value = '';
+  persist(); render();
+}
 function setCash(id, v) {
   const n = parseFloat(v);
   state.cash[id] = n >= 0 ? n : 0; persist(); render();
@@ -1157,13 +1184,14 @@ function setCash(id, v) {
 /* ---------- 계좌 간 이체 ---------- */
 function fillXferSelects() {
   const krw = ACCOUNTS.filter(a => a.cur === 'KRW');
-  ['tFrom', 'tTo'].forEach((id, i) => { const el = document.getElementById(id); if (!el.options.length) { el.innerHTML = krw.map(a => `<option value="${a.id}">${a.name}</option>`).join(''); el.selectedIndex = Math.min(i, krw.length - 1); } });
+  ['tFrom', 'tTo'].forEach((id, i) => { const el = document.getElementById(id); const list = id === 'tTo' ? ACCOUNTS : krw; if (!el.options.length) { el.innerHTML = list.map(a => `<option value="${a.id}">${a.name}</option>`).join(''); el.selectedIndex = Math.min(i, list.length - 1); } });
 }
 function xferPreview() {
   const from = val('tFrom'), to = val('tTo'), amt = num('tAmt'), fee = num('tFee') || 0, el = document.getElementById('xferPreview');
   if (!(amt > 0)) { el.textContent = '이체 금액은 받는 계좌에 들어간 금액이고, 수수료는 보내는 계좌에서 따로 빠져나간 금액이에요.'; return; }
   if (from === to) { el.textContent = '보내는 계좌와 받는 계좌가 같아요.'; return; }
-  el.innerHTML = `현금 잔고를 이렇게 고쳐 주세요 → <b>${ACCT[from].name} −${won(amt + fee)}</b>, <b>${ACCT[to].name} +${won(amt)}</b>` + (fee > 0 ? ` · 수수료 ${won(fee)}은 ${ACCT[from].name}의 손실로 반영돼요` : '');
+  const dest = ACCT[to].cur === 'USD' ? `<b>${ACCT[to].name} 원화 예수금(환전 대기) +${won(amt)}</b>` : `<b>${ACCT[to].name} +${won(amt)}</b>`;
+  el.innerHTML = `현금 잔고를 이렇게 고쳐 주세요 → <b>${ACCT[from].name} −${won(amt + fee)}</b>, ${dest}` + (fee > 0 ? ` · 수수료 ${won(fee)}은 ${ACCT[from].name}의 손실로 반영돼요` : '');
 }
 function addTransfer() {
   const date = val('tDate'), from = val('tFrom'), to = val('tTo'), amount = num('tAmt'), fee = num('tFee') || 0;
@@ -1181,10 +1209,10 @@ function delTransfer(id) {
 
 function renderFlows() {
   const grid = document.getElementById('cashGrid');
-  if (!grid.children.length || grid.dataset.v !== JSON.stringify(state.cash)) {
+  if (!grid.children.length || grid.dataset.v !== JSON.stringify([state.cash, state.krwCash])) {
     if (!grid.contains(document.activeElement)) {
-      grid.innerHTML = ACCOUNTS.map(a => `<div class="field"><label>${a.name} (${a.cur === 'USD' ? 'USD' : '원'})</label><input type="number" min="0" step="any" value="${state.cash[a.id] || ''}" placeholder="0" onchange="setCash('${a.id}', this.value)"></div>`).join('');
-      grid.dataset.v = JSON.stringify(state.cash);
+      grid.innerHTML = ACCOUNTS.map(a => `<div class="field"><label>${a.name} (${a.cur === 'USD' ? 'USD' : '원'})</label><input type="number" min="0" step="any" value="${state.cash[a.id] || ''}" placeholder="0" onchange="setCash('${a.id}', this.value)"></div>` + (a.cur === 'USD' ? `<div class="field"><label>${a.name} 원화 예수금 (환전 대기)</label><input type="number" min="0" step="any" value="${state.krwCash[a.id] || ''}" placeholder="0" onchange="setKrwCash('${a.id}', this.value)"></div>` : '')).join('');
+      grid.dataset.v = JSON.stringify([state.cash, state.krwCash]);
     }
   }
   fillXferSelects();
@@ -1759,7 +1787,7 @@ function renderHold() {                                           // 투자: NH�
   document.getElementById('ivHoldTools').innerHTML = [['all', '전체'], ...INVEST_ACCTS.map(a => [a.id, a.name])]
     .map(([id, name]) => `<button class="tab ${ivAcct === id ? 'active' : ''}" onclick="setIvAcct('${id}')">${name}</button>`).join('');
   document.getElementById('ivSummary').innerHTML = `<div class="card"><div class="card-label">전체 자산 ${fmtKRW(totalAssetsKRW())} · 계좌별 현황 (평가금액 + 예수금)</div>` + accts.map(a => {
-    const p = per[a.id], base = accountBase(a.id), cash = Number(state.cash[a.id]) || 0, stock = base - cash;
+    const p = per[a.id], base = accountBase(a.id), cash = fromKRW(p.cash, a.id), stock = base - cash;
     return `<div class="cash-row"><span><span class="dot" style="--c:${a.color}"></span>${a.name}</span>
       <span class="sub">주식 ${fmtCash(stock, a.id)} + 예수금 ${fmtCash(cash, a.id)}</span>
       <span class="sub">합계 <b>${fmtCash(base, a.id)}</b> · 예수금 ${base ? (cash / base * 100).toFixed(1) : '0.0'}% · 평가손익 <span class="${cls(p.unreal)}">${signKRW(p.unreal)}</span></span></div>`; }).join('') + '</div>';
