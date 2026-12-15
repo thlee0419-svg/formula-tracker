@@ -1,6 +1,6 @@
 {
-  "name": "헬스 매니저",
-  "short_name": "헬스 매니저",
+  "name": "건강 관리",
+  "short_name": "건강 관리",
   "description": "식단·운동·인바디를 한곳에서 관리하는 건강 매니저",
   "start_url": "./health.html",
   "scope": "./",

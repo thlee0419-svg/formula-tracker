@@ -4,12 +4,12 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="헬스 매니저">
+<meta name="apple-mobile-web-app-title" content="건강 관리">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="theme-color" content="#0b8f8c">
 <link rel="manifest" href="health.webmanifest">
 <link rel="apple-touch-icon" href="icons/health-apple-touch.png">
-<title>헬스 매니저</title>
+<title>건강 관리</title>
 <style>
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
   :root {
@@ -260,7 +260,7 @@ const TABS = [['home', '🏠', '홈'], ['diet', '🍱', '식단'], ['body', '�
 function render() {
   $('nav').innerHTML = TABS.map(([id, e, n]) => `<button class="${ui.tab === id ? 'on' : ''}" data-act="tab" data-v="${id}"><span>${e}</span>${n}</button>`).join('');
   const cur = TABS.find(t => t[0] === ui.tab), view = { home:homeView, diet:dietView, body:bodyView }[ui.tab];
-  $('app').innerHTML = `<header><h1>${cur[1]} ${ui.tab === 'home' ? '헬스 매니저' : cur[2]}</h1><button class="icon-btn" data-act="settings" aria-label="설정">⚙️</button></header>${view()}<div class="syncstat" id="syncstat"></div>`;
+  $('app').innerHTML = `<header><h1>${cur[1]} ${ui.tab === 'home' ? '건강 관리' : cur[2]}</h1><button class="icon-btn" data-act="settings" aria-label="설정">⚙️</button></header>${view()}<div class="syncstat" id="syncstat"></div>`;
   setSync(syncMsg, syncErr);
 }
 
