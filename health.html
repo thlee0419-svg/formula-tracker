@@ -192,7 +192,7 @@ function targets() {
   return { w, bmr:r0(bmr), neat:r0(neat), maint, adj:r0(adj), floor, p:r0(({cut:2, keep:1.6, bulk:1.8}[p.goal] || 1.6) * refW), src };
 }
 const burnOn = d => S.workouts.reduce((a, x) => a + (x.date === d ? (x.kcal || 0) : 0), 0);
-function targetFor(d) { const T = targets(); return Math.round(Math.max(T.floor, T.maint + burnOn(d) + T.adj) / 10) * 10; }
+function targetFor(d, T) { T = T || targets(); return Math.round(Math.max(T.floor, T.maint + burnOn(d) + T.adj) / 10) * 10; }
 function dayTotals(d) { return S.meals.reduce((a, m) => { if (m.date !== d) return a; a.k += m.k; a.p += m.p; a.n++; return a; }, { k:0, p:0, n:0 }); }
 
 /* ============ 점검 (홈에 한 번에 보여줄 요약) ============ */
@@ -242,20 +242,58 @@ function lineChart(pts, color) {
   const lab = (p, i) => `<text x="${X(i).toFixed(1)}" y="${H - 5}" font-size="9.5" fill="var(--text3)" text-anchor="${i === 0 ? 'start' : 'end'}">${p.x.slice(5).replace('-', '/')}</text>`;
   return `<svg viewBox="0 0 ${W} ${H}" width="100%" role="img"><path d="${d}" fill="none" stroke="${color}" stroke-width="2.2" stroke-linejoin="round"/>${dots}${lab(pts[0], 0)}${lab(pts[pts.length - 1], pts.length - 1)}</svg>`;
 }
-function weekBars() {     // 최근 7일: 막대=먹은 칼로리, 점선 눈금=그날 목표
-  const t = todayStr(), vals = []; for (let i = 6; i >= 0; i--) { const d = addDays(t, -i), x = dayTotals(d); vals.push({ d, k:x.k, n:x.n, tg:targetFor(d) }); }
-  const W = 300, H = 130, pb = 20, pt = 10, max = Math.max(...vals.map(v => Math.max(v.k, v.tg))) * 1.1, bw = W / 7, Y = v => pt + (1 - v / max) * (H - pt - pb);
-  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${vals.map((v, i) => {
-    const col = v.n < 2 ? 'var(--muted-bg)' : v.k > v.tg * 1.1 ? 'var(--amber)' : v.k < v.tg * .8 ? 'var(--blue)' : 'var(--accent)', y = Y(v.k), x = i * bw;
-    return `<rect x="${(x + 8).toFixed(1)}" y="${y.toFixed(1)}" width="${(bw - 16).toFixed(1)}" height="${Math.max(H - pb - y, 0).toFixed(1)}" rx="4" fill="${col}"/>
-      <line x1="${(x + 3).toFixed(1)}" x2="${(x + bw - 3).toFixed(1)}" y1="${Y(v.tg).toFixed(1)}" y2="${Y(v.tg).toFixed(1)}" stroke="var(--text2)" stroke-width="1.5" stroke-dasharray="3 2"/>
-      ${v.k ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="9" text-anchor="middle" fill="var(--text2)">${r0(v.k)}</text>` : ''}
-      <text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" font-size="10" text-anchor="middle" fill="${v.d === t ? 'var(--accent)' : 'var(--text3)'}">${DOW[parse(v.d).getDay()]}</text>`; }).join('')}</svg>`;
+/* ============ 기간별 요약 ============ */
+const wStart = d => addDays(d, -((parse(d).getDay() + 6) % 7));
+const sk = x => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(r0(x)).toLocaleString();
+function rangeBounds() {
+  const t = todayStr(), r = ui.range; let from, to = t;
+  if (r.mode === '7') from = addDays(t, -6); else if (r.mode === '30') from = addDays(t, -29); else if (r.mode === '90') from = addDays(t, -89);
+  else if (r.mode === 'month') from = t.slice(0, 8) + '01';
+  else { from = r.from || addDays(t, -6); to = r.to || t; if (from > to) [from, to] = [to, from]; if (to > t) to = t; if (diff(to, from) > 365) from = addDays(to, -365); }
+  return { from, to };
+}
+function barsSVG(items, t) {
+  const W = 300, H = 130, pb = 20, pt = 12, c = items.length, bw = W / c, step = Math.ceil(c / 7), gap = c > 40 ? .5 : c > 20 ? 1 : c > 10 ? 2 : c > 7 ? 4 : 8;
+  const max = Math.max(1, ...items.map(v => Math.max(v.k, v.tg))) * 1.12, Y = v => pt + (1 - v / max) * (H - pt - pb);
+  return `<svg viewBox="0 0 ${W} ${H}" width="100%">${items.map((v, i) => {
+    const col = !v.ok ? 'var(--muted-bg)' : v.k > v.tg * 1.1 ? 'var(--amber)' : v.k < v.tg * .8 ? 'var(--blue)' : 'var(--accent)', y = Y(v.k), x = i * bw;
+    return `<rect x="${(x + gap).toFixed(1)}" y="${y.toFixed(1)}" width="${Math.max(bw - gap * 2, .5).toFixed(1)}" height="${Math.max(H - pb - y, 0).toFixed(1)}" rx="${c > 20 ? 1 : 4}" fill="${col}"/>
+      <line x1="${x.toFixed(1)}" x2="${(x + bw).toFixed(1)}" y1="${Y(v.tg).toFixed(1)}" y2="${Y(v.tg).toFixed(1)}" stroke="var(--text2)" stroke-width="1.2" stroke-dasharray="3 2"/>
+      ${c <= 14 && v.k ? `<text x="${(x + bw / 2).toFixed(1)}" y="${(y - 3).toFixed(1)}" font-size="9" text-anchor="middle" fill="var(--text2)">${r0(v.k)}</text>` : ''}
+      ${i % step === 0 ? `<text x="${(x + bw / 2).toFixed(1)}" y="${H - 6}" font-size="9.5" text-anchor="middle" fill="${v.d === t ? 'var(--accent)' : 'var(--text3)'}">${v.label}</text>` : ''}`; }).join('')}</svg>`;
+}
+function rangeCard() {
+  const T = targets(), t = todayStr(), { from, to } = rangeBounds(), n = diff(to, from) + 1;
+  const days = []; for (let i = 0; i < n; i++) { const d = addDays(from, i), x = dayTotals(d); days.push({ d, k:x.k, p:x.p, n:x.n, tg:targetFor(d, T), b:burnOn(d) }); }
+  const lg = days.filter(x => x.n >= 2), L = lg.length, sum = (a, f) => a.reduce((q, x) => q + f(x), 0);
+  const avgK = L ? sum(lg, x => x.k) / L : 0, avgT = L ? sum(lg, x => x.tg) / L : 0, avgP = L ? sum(lg, x => x.p) / L : 0, tot = sum(lg, x => x.k - x.tg);
+  const burnTot = sum(days, x => x.b), burnDays = days.filter(x => x.b > 0).length;
+  let items;
+  if (n <= 31) items = days.map(x => ({ d:x.d, k:x.k, tg:x.tg, ok:x.n >= 2, label:n <= 7 ? DOW[parse(x.d).getDay()] : `${+x.d.slice(5, 7)}/${+x.d.slice(8)}` }));
+  else { const g = {}; days.forEach(x => { (g[wStart(x.d)] = g[wStart(x.d)] || []).push(x); });
+    items = Object.keys(g).sort().map(w => { const a = g[w].filter(x => x.n >= 2); return { d:w, k:a.length ? sum(a, x => x.k) / a.length : 0, tg:a.length ? sum(a, x => x.tg) / a.length : sum(g[w], x => x.tg) / g[w].length, ok:a.length > 0, label:`${+w.slice(5, 7)}/${+w.slice(8)}` }; }); }
+  let verdict;
+  if (!L) verdict = { level:'info', title:'이 기간에 식단 기록이 없어요', body:'하루 2끼 이상 기록한 날부터 분석해요.' };
+  else { const r = avgK / avgT, dv = avgK - avgT, word = r > 1.1 ? 'warn' : r < .8 ? 'warn' : 'good';
+    verdict = { level:word, title:r > 1.1 ? `목표보다 하루 평균 ${r0(dv)}kcal 많이 먹었어요` : r < .8 ? `목표보다 하루 평균 ${r0(-dv)}kcal 적게 먹었어요` : '목표에 맞게 먹었어요', body:`평균 ${r0(avgK)}kcal / 목표 ${r0(avgT)}kcal · 기록한 ${L}일 누적 ${sk(tot)}kcal(${Math.abs(tot / 7700) < .1 ? '체중 변화로는 거의 없는 수준' : `체중으로 약 ${sgn(tot / 7700)}kg에 해당`})` }; }
+  const ibs = ibSorted().filter(r => r.date >= from && r.date <= to), a = ibs[0], z = ibs[ibs.length - 1], dd = (x, y) => (x != null && y != null) ? ` (${sgn(y - x)})` : '';
+  const ibLine = ibs.length >= 2 ? `체중 ${a.weight}→${z.weight}kg${dd(a.weight, z.weight)} · 골격근 ${a.muscle ?? '-'}→${z.muscle ?? '-'}kg${dd(a.muscle, z.muscle)} · 체지방률 ${fatPctOf(a) ?? '-'}→${fatPctOf(z) ?? '-'}%${dd(fatPctOf(a), fatPctOf(z))}`
+    : ibs.length === 1 ? `${dateLabel(a.date)} 측정: 체중 ${a.weight}kg · 골격근 ${a.muscle ?? '-'}kg · 체지방률 ${fatPctOf(a) ?? '-'}% (기간 내 1회라 변화는 비교할 수 없어요)` : '이 기간에 인바디 측정이 없어요';
+  const modes = [['7', '7일'], ['30', '30일'], ['90', '90일'], ['month', '이번 달']];
+  return `<div class="card"><h2>📅 기간별 요약</h2>
+    <div class="chips" style="margin-bottom:.6rem">${modes.map(([k, l]) => `<button class="chip ${ui.range.mode === k ? 'on' : ''}" data-act="range" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="row" style="margin-bottom:.8rem"><input type="date" data-range="from" value="${from}" max="${t}"><span>~</span><input type="date" data-range="to" value="${to}" max="${t}"></div>
+    <div class="stat-grid"><div class="stat"><b>${L}/${n}일</b><small>식단 기록</small></div><div class="stat"><b>${L ? r0(avgK) : '-'}</b><small>평균 먹은 kcal</small></div><div class="stat"><b>${L ? r0(avgT) : '-'}</b><small>평균 목표 kcal</small></div>
+      <div class="stat"><b>${L ? r0(avgP) + 'g' : '-'}</b><small>평균 단백질 / ${T.p}g</small></div><div class="stat"><b>${r0(burnTot).toLocaleString()}</b><small>운동 소모 kcal</small></div><div class="stat"><b>${burnDays}일</b><small>운동한 날</small></div></div>
+    ${insHTML([verdict])}
+    <div style="margin-top:.8rem">${barsSVG(items, t)}</div>
+    <div class="legend"><span style="color:var(--accent)">■ 적정</span><span style="color:var(--amber)">■ 많음</span><span style="color:var(--blue)">■ 적음</span><span>┄ 목표</span>${n > 31 ? '<span>주 단위 평균</span>' : ''}</div>
+    <div class="sub" style="margin-top:.7rem;line-height:1.6"><b>인바디</b> · ${ibLine}</div></div>`;
 }
 const ring = (pct, color) => { const R = 52, C = 2 * Math.PI * R; return `<svg width="118" height="118" viewBox="0 0 118 118"><circle cx="59" cy="59" r="${R}" fill="none" stroke="var(--muted-bg)" stroke-width="11"/><circle cx="59" cy="59" r="${R}" fill="none" stroke="${color}" stroke-width="11" stroke-linecap="round" stroke-dasharray="${(C * clamp(pct, 0, 1)).toFixed(1)} ${C.toFixed(1)}"/></svg>`; };
 
 /* ============ 화면 ============ */
-const ui = { tab:'home', date:todayStr(), bt:'ib', metric:'weight', fs:null };
+const ui = { tab:'home', date:todayStr(), bt:'ib', metric:'weight', fs:null, range:{ mode:'7', from:'', to:'' } };
 const TABS = [['home', '🏠', '홈'], ['diet', '🍱', '식단'], ['body', '📊', '몸·운동']];
 function render() {
   $('nav').innerHTML = TABS.map(([id, e, n]) => `<button class="${ui.tab === id ? 'on' : ''}" data-act="tab" data-v="${id}"><span>${e}</span>${n}</button>`).join('');
@@ -274,7 +312,7 @@ function homeView() {
     <div class="sub" style="margin-top:.6rem">기초대사 ${T.bmr} + 일상활동 ${T.neat} + 운동 ${bo}${T.adj ? ` ${T.adj < 0 ? '−' : '+'} ${Math.abs(T.adj)}(${GOALS[S.profile.goal]})` : ''}${floored ? ' · 기초대사량 아래로는 내려가지 않게 맞췄어요' : ''}<br>${esc(T.src)} 기준</div>
     <div class="btnrow"><button class="btn primary" data-act="addMeal" data-slot="${defaultSlot()}" data-date="${t}">＋ 식사 기록</button></div></div>
   <div class="card"><h2>🧑‍⚕️ 점검</h2>${insHTML(insights())}</div>
-  <div class="card"><h2>최근 7일 먹은 칼로리</h2>${weekBars()}<div class="legend"><span style="color:var(--accent)">■ 적정</span><span style="color:var(--amber)">■ 많음</span><span style="color:var(--blue)">■ 적음</span><span>┄ 그날 목표</span></div></div>
+  ${rangeCard()}
   ${li ? `<div class="card"><div class="row between"><h2>최근 인바디</h2><span class="sub">${dateLabel(li.date)} · ${diff(t, li.date)}일 전</span></div><div class="stat-grid" style="margin:0"><div class="stat"><b>${li.weight}</b><small>체중 kg${pv ? dl(li.weight, pv.weight, S.profile.goal === 'cut') : ''}</small></div><div class="stat"><b>${li.muscle ?? '-'}</b><small>골격근 kg${pv ? dl(li.muscle, pv.muscle, false) : ''}</small></div><div class="stat"><b>${fatPctOf(li) ?? '-'}</b><small>체지방률 %${pv ? dl(fatPctOf(li), fatPctOf(pv), true) : ''}</small></div></div></div>` : ''}`;
 }
 const defaultSlot = () => { const h = new Date().getHours(); return h < 10 ? '아침' : h < 15 ? '점심' : h < 20 ? '저녁' : '간식'; };
@@ -378,7 +416,9 @@ function settingsSheet() {
 document.addEventListener('click', e => { const el = e.target.closest('[data-act]'); if (el) act(el.dataset.act, el); });
 document.addEventListener('input', e => { if (e.target.id === 'fs-q' && ui.fs) { ui.fs.q = e.target.value; refreshFS(); } });
 document.addEventListener('change', e => {
-  const el = e.target; if (el.id !== 'imp-file' || !el.files[0]) return;
+  const el = e.target;
+  if (el.dataset && el.dataset.range) { if (!el.value) return; const b = rangeBounds(); ui.range = { mode:'custom', from:b.from, to:b.to }; ui.range[el.dataset.range] = el.value; render(); return; }
+  if (el.id !== 'imp-file' || !el.files[0]) return;
   const fr = new FileReader();
   fr.onload = () => { try { const j = JSON.parse(fr.result); if (!j.profile) throw 0;
     ask('이 파일로 현재 기록을 모두 바꿀까요? (현재 기록은 이 기기에 백업돼요)', () => { lsSet(LS_BACKUP, JSON.stringify(S)); S = norm(j); delete S.demo; save(); closeSheet(); render(); toast('백업을 가져왔어요'); });
@@ -391,6 +431,7 @@ function act(a, el) {
   switch (a) {
     case 'tab': ui.tab = d.v; closeSheet(); render(); window.scrollTo(0, 0); break;
     case 'closeSheet': closeSheet(); break;
+    case 'range': ui.range = { mode:d.v, from:'', to:'' }; render(); break;
     case 'settings': settingsSheet(); break;
     case 'bt': ui.bt = d.v; render(); break;
     case 'metric': ui.metric = d.v; render(); break;
