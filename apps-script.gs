@@ -63,6 +63,14 @@ function doPost(e) {
         s.getRange(i + 1, 2, 1, 4).setValues([[d.name, d.qty, d.loc, d.expiry]]);
         s.getRange(i + 1, 7).setValue(d.added);
       }
+    } else if (d.action === 'use') { // 여러 개 중 일부만 사용: 남은 수량을 바꾸고 사용 기록 행을 추가
+      if (ids().indexOf(d.logId) > 0) return out_({ ok: true }); // 이미 기록됨 (재시도 대비)
+      const i = ids().indexOf(d.id);
+      if (i > 0) {
+        const r = s.getRange(i + 1, 1, 1, 10).getValues()[0];
+        s.getRange(i + 1, 3).setValue(d.qty);
+        s.appendRow([d.logId, r[1], d.usedQty, r[3], r[4], r[5], r[6], d.status, d.date || new Date(), '']);
+      }
     } else if (d.action === 'remove') { // 통계에 남기지 않고 행 삭제
       const i = ids().indexOf(d.id);
       if (i > 0) s.deleteRow(i + 1);
