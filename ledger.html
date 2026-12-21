@@ -128,6 +128,18 @@
   .btnrow { display:flex; gap:8px; margin-top:.9rem; }
   .btnrow .btn { flex:1; }
 
+  .cseg button { font-size:13px; padding:8px 0; }
+  .csort { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:.5rem; font-size:13px; }
+  .csort select { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:6px 8px; font-size:14px; }
+  .crow { display:flex; align-items:center; gap:10px; padding:10px 12px; border-bottom:1px solid var(--border); }
+  .crow:last-child { border-bottom:none; }
+  .ccheck { flex:0 0 28px; height:28px; border-radius:50%; border:2px solid var(--accent); background:none; color:var(--accent-text); font-size:15px; font-weight:700; display:flex; align-items:center; justify-content:center; }
+  .crow.done .ccheck { background:var(--accent); }
+  .cmain { flex:1; min-width:0; display:flex; align-items:center; gap:10px; background:none; border:none; text-align:left; font:inherit; color:inherit; padding:0; }
+  .crow.done .mid b { text-decoration:line-through; } .crow.done { opacity:.6; }
+  .clink { flex:0 0 auto; font-size:18px; text-decoration:none; padding:4px; }
+  .rec-badge.tneed { background:var(--out-bg); color:var(--out); } .rec-badge.twant { background:var(--in-bg); color:var(--in); }
+  .cmain .mid small { white-space:normal; }
   .nav { position:fixed; left:0; right:0; bottom:0; background:var(--surface); border-top:1px solid var(--border); display:flex; padding-bottom:env(safe-area-inset-bottom); z-index:20; }
   .nav button { flex:1; border:none; background:none; padding:9px 0 8px; font-size:11px; color:var(--text3); display:flex; flex-direction:column; align-items:center; gap:2px; }
   .nav button span { font-size:20px; line-height:1; }
@@ -224,14 +236,14 @@ function blank() {
   const inc = [['급여', '💼'], ['부수입', '💰'], ['용돈', '🧧'], ['기타', '➕']];
   const mk = (arr, type) => arr.map(([name, emoji], i) => ({ id: `c_${type}_${i}`, type, name, emoji, color: i % PALETTE.length, u: 0 }));
   return {
-    v: 1, updatedAt: 0, tx: [], budgets: [], rec: [], pts: [], plog: [],
+    v: 1, updatedAt: 0, tx: [], budgets: [], rec: [], pts: [], plog: [], cart: [],
     cats: [...mk(out, 'out'), ...mk(inc, 'in')],
     pays: [{ id: 'p_0', name: '현금', kind: 'cash', init: 0, u: 0 }, { id: 'p_1', name: '체크카드', kind: 'card', init: 0, u: 0 }, { id: 'p_2', name: '신용카드', kind: 'card', init: 0, u: 0 }, { id: 'p_3', name: '주계좌', kind: 'bank', init: 0, u: 0 }],
   };
 }
 function norm(s) {
   const b = blank();
-  ['tx', 'budgets', 'rec', 'cats', 'pays', 'pts', 'plog'].forEach(k => { if (!Array.isArray(s[k])) s[k] = b[k]; });
+  ['tx', 'budgets', 'rec', 'cats', 'pays', 'pts', 'plog', 'cart'].forEach(k => { if (!Array.isArray(s[k])) s[k] = b[k]; });
   s.tx.forEach(t => { if (!Array.isArray(t.tags)) t.tags = []; });
   s.updatedAt = s.updatedAt || 0; return s;
 }
@@ -362,16 +374,17 @@ function genRecurring() {
 }
 
 /* ---------- 화면 상태 ---------- */
-const ui = { cd: null, cs: 'date', cx: {}, ex: { out: {}, in: {} }, tab: 'home', ym: monthOf(todayStr()), q: '', ft: '', fc: '', fp: '', fg: '', fopen: false, st: 'out', f: null };
+const ui = { cf: 'all', cso: 'prio', cd: null, cs: 'date', cx: {}, ex: { out: {}, in: {} }, tab: 'home', ym: monthOf(todayStr()), q: '', ft: '', fc: '', fp: '', fg: '', fopen: false, st: 'out', f: null };
 
 function render() {
-  $('nav').innerHTML = [['home', '📒', '내역'], ['stats', '📊', '통계'], ['budget', '🎯', '예산'], ['manage', '⚙️', '관리']]
+  $('nav').innerHTML = [['home', '📒', '내역'], ['stats', '📊', '통계'], ['budget', '🎯', '예산'], ['cart', '🛒', '장바구니'], ['manage', '⚙️', '관리']]
     .map(([k, i, n]) => `<button data-act="tab" data-k="${k}" class="${ui.tab === k ? 'on' : ''}"><span>${i}</span>${n}</button>`).join('');
   const nav = `<div class="monthnav"><button data-act="prev">◀</button><div class="label">${ui.ym.slice(0, 4)}년 ${+ui.ym.slice(5)}월</div><button data-act="next">▶</button></div>`;
   let h = '';
   if (ui.tab === 'home') h = nav + homeHTML();
   else if (ui.tab === 'stats') h = nav + statsHTML();
   else if (ui.tab === 'budget') h = nav + budgetHTML();
+  else if (ui.tab === 'cart') h = cartHTML();
   else h = manageHTML();
   $('app').innerHTML = h;
   if (ui.tab === 'home') renderList();
@@ -501,6 +514,82 @@ function budgetHTML() {
   return `<div class="card"><h2>월 예산 (매달 같은 금액)</h2>${row('total', '💳 전체 예산', s.out)}</div>
   <div class="card"><h2>카테고리별 예산</h2>${catsOf('out').map(c => row(c.id, esc(c.emoji + ' ' + c.name), s.cat[c.id] || 0)).join('')}<div class="hint">금액을 입력하면 저장돼요. 80%에 가까워지면 알려 드리고, 넘으면 빨간색으로 표시해요.</div></div>
   ${ptCardHTML()}`;
+}
+
+/* ---------- 장바구니 (사고 싶거나 필요한 물건 목록) ---------- */
+const cartTotal = it => (it.price || 0) * (it.qty || 1);
+const safeUrl = u => { u = String(u || '').trim(); if (!u) return ''; if (!/^https?:\/\//i.test(u)) u = 'https://' + u; try { const x = new URL(u); return /^https?:$/.test(x.protocol) ? x.href : ''; } catch (e) { return ''; } };
+function cartHTML() {
+  const all = live(S.cart), todo = all.filter(i => !i.done), done = all.filter(i => i.done);
+  const needs = todo.filter(i => i.prio === 'need'), wants = todo.filter(i => i.prio !== 'need');
+  const sum = a => a.reduce((x, i) => x + cartTotal(i), 0), noPrice = todo.filter(i => !i.price).length;
+  const ym = monthOf(todayStr()), tb = budgetOf('total'), rem = tb - sums(ym).out;
+  const byPrio = (a, b) => (a.prio === 'need' ? 0 : 1) - (b.prio === 'need' ? 0 : 1) || (b.c || 0) - (a.c || 0);
+  const sorters = { prio: byPrio, high: (a, b) => cartTotal(b) - cartTotal(a), low: (a, b) => cartTotal(a) - cartTotal(b), new: (a, b) => (b.c || 0) - (a.c || 0) };
+  let list;
+  if (ui.cf === 'done') list = done.slice().sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || '') || (b.u || 0) - (a.u || 0));
+  else if (ui.cf === 'need') list = needs.slice().sort(sorters[ui.cso]);
+  else if (ui.cf === 'want') list = wants.slice().sort(sorters[ui.cso]);
+  else list = [...todo.slice().sort(sorters[ui.cso]), ...done.slice().sort((a, b) => (b.doneAt || '').localeCompare(a.doneAt || ''))];
+  const row = it => {
+    const dt = it.done && it.doneAt ? new Date(it.doneAt + 'T00:00:00') : null, link = safeUrl(it.url);
+    const sub = it.done ? `구매 ${dt ? dt.getMonth() + 1 + '월 ' + dt.getDate() + '일' : ''}${it.paid ? ' · 실제 ' + won(it.paid) : ''}`
+      : `<span class="rec-badge ${it.prio === 'need' ? 'tneed' : 'twant'}">${it.prio === 'need' ? '꼭 필요' : '갖고 싶어요'}</span> ${it.cat ? esc(catIcon(it.cat) + ' ' + catName(it.cat)) : ''}${it.memo ? ' · ' + esc(it.memo) : ''}`;
+    return `<div class="crow ${it.done ? 'done' : ''}"><button class="ccheck" data-act="cartDone" data-id="${it.id}" aria-label="${it.done ? '구매 취소' : '구매 완료'}">${it.done ? '✓' : ''}</button>
+      <button class="cmain" data-act="cartEdit" data-id="${it.id}"><span class="mid"><b>${esc(it.name)}${(it.qty || 1) > 1 ? ' ×' + it.qty : ''}</b><small>${sub}</small></span><span class="amt">${it.done ? '' : (it.price ? won(cartTotal(it)) : '<span class="muted">가격 미정</span>')}</span></button>${link ? `<a class="clink" href="${esc(link)}" target="_blank" rel="noopener noreferrer" aria-label="링크 열기">🔗</a>` : ''}</div>`;
+  };
+  const tabs = [['all', `전체 ${all.length}`], ['need', `꼭 필요 ${needs.length}`], ['want', `갖고 싶어요 ${wants.length}`], ['done', `구매 완료 ${done.length}`]];
+  return `<div class="card"><div class="sum"><div><small>담은 물건</small><b>${todo.length}개</b></div><div class="out"><small>꼭 필요</small><b>${won(sum(needs))}</b></div><div class="in"><small>갖고 싶어요</small><b>${won(sum(wants))}</b></div></div>
+    <div class="hint" style="text-align:center;margin-top:10px">전체 예상 ${won(sum(todo))}${noPrice ? ` · 가격 미정 ${noPrice}개 제외` : ''}</div></div>
+  ${tb ? `<div class="alert ${sum(needs) > rem ? 'over' : 'warn'}" style="${sum(needs) > rem ? '' : 'background:var(--accent-bg);color:var(--accent)'}">${+ym.slice(5)}월 남은 예산 ${rem < 0 ? '-' : ''}${won(Math.abs(rem))}${sum(needs) > rem ? ' · 꼭 필요한 물건만 사도 예산을 넘어요' : ' · 꼭 필요한 물건은 예산 안에서 살 수 있어요'}</div>` : ''}
+  <div class="seg cseg">${tabs.map(([k, n]) => `<button data-act="cartFilter" data-k="${k}" class="${ui.cf === k ? 'on' : ''}">${n}</button>`).join('')}</div>
+  <div class="csort"><span class="muted">정렬</span><select data-csort><option value="prio" ${ui.cso === 'prio' ? 'selected' : ''}>꼭 필요 먼저</option><option value="high" ${ui.cso === 'high' ? 'selected' : ''}>가격 높은 순</option><option value="low" ${ui.cso === 'low' ? 'selected' : ''}>가격 낮은 순</option><option value="new" ${ui.cso === 'new' ? 'selected' : ''}>최근 담은 순</option></select></div>
+  ${list.length ? `<div class="group">${list.map(row).join('')}</div>` : `<div class="empty">${ui.cf === 'done' ? '아직 구매 완료한 물건이 없어요' : '장바구니가 비어 있어요.<br>오른쪽 아래 ＋ 버튼으로 사고 싶은 물건을 담아 보세요'}</div>`}
+  ${ui.cf === 'done' && done.length ? '<button class="addbtn" data-act="cartClear">구매 완료 항목 모두 삭제</button>' : ''}
+  <div class="hint">동그라미를 누르면 구매 완료로 바꾸고, 가계부 지출로 함께 기록할 수 있어요.</div>`;
+}
+function cartSync() {
+  const f = ui.f; if (!f) return;
+  if ($('f-name')) f.name = $('f-name').value.trim();
+  if ($('f-amount')) f.amount = num($('f-amount').value);
+  if ($('f-qty')) f.qty = Math.max(1, num($('f-qty').value) || 1);
+  if ($('f-memo')) f.memo = $('f-memo').value.trim();
+  if ($('f-url')) f.url = $('f-url').value.trim();
+  if ($('f-date')) f.date = $('f-date').value || f.date;
+  if ($('f-pay')) f.pay = $('f-pay').value;
+}
+function openCartForm(it) {
+  ui.f = it ? { mode: 'cart', id: it.id, name: it.name, amount: it.price || 0, qty: it.qty || 1, prio: it.prio || 'need', cat: it.cat || '', memo: it.memo || '', url: it.url || '' }
+    : { mode: 'cart', name: '', amount: 0, qty: 1, prio: 'need', cat: '', memo: '', url: '' };
+  setSheet(cartFormHTML()); if (!it) setTimeout(() => { const x = $('f-name'), cur = document.activeElement; if (x && (!cur || cur === document.body || !$('sheetbox').contains(cur))) x.focus(); }, 50);
+}
+function cartFormHTML() {
+  const f = ui.f;
+  return `<h3>${f.id ? '장바구니 항목 수정' : '장바구니에 담기'}</h3>
+  <label class="l" for="f-name">물건 이름</label><input class="inp" id="f-name" type="text" maxlength="40" placeholder="예: 무선 청소기, 아이 운동화" value="${esc(f.name)}">
+  <span class="l">우선순위</span><div class="chips"><button class="chip ${f.prio === 'need' ? 'on' : ''}" data-act="cartPrio" data-k="need">🔴 꼭 필요해요</button><button class="chip ${f.prio === 'want' ? 'on' : ''}" data-act="cartPrio" data-k="want">🔵 갖고 싶어요</button></div>
+  <label class="l" for="f-amount">예상 가격 (한 개, 모르면 비워 두세요)</label>
+  <input class="inp amtinp" id="f-amount" type="text" inputmode="numeric" placeholder="0" value="${fmtN(f.amount)}"><div class="amtview" id="f-amtview">${f.amount ? won(f.amount) : ''}</div>
+  <label class="l" for="f-qty">수량</label><input class="inp" id="f-qty" type="text" inputmode="numeric" value="${f.qty}">
+  <span class="l">카테고리 (선택)</span><div class="chips">${catsOf('out').map(c => `<button class="chip ${f.cat === c.id ? 'on' : ''}" data-act="cartCat" data-id="${c.id}">${esc(c.emoji + ' ' + c.name)}</button>`).join('')}</div>
+  <label class="l" for="f-memo">메모</label><input class="inp" id="f-memo" type="text" maxlength="80" placeholder="예: 세일 때 사기, 색상 회색" value="${esc(f.memo)}">
+  <label class="l" for="f-url">링크 (선택)</label><input class="inp" id="f-url" type="url" inputmode="url" placeholder="https://..." value="${esc(f.url)}">
+  <div class="btnrow">${f.id ? '<button class="btn danger" data-act="cartDel">삭제</button>' : ''}<button class="btn primary" data-act="cartSave">저장</button></div>`;
+}
+function openBuyForm(it) {
+  ui.f = { mode: 'cartbuy', id: it.id, name: it.name, amount: cartTotal(it), date: todayStr(), pay: (live(S.pays)[0] || {}).id || '', cat: it.cat || (catsOf('out')[0] || {}).id || '', rec: true };
+  setSheet(buyFormHTML());
+}
+function buyFormHTML() {
+  const f = ui.f;
+  return `<h3>🛒 구매 완료</h3><div class="muted" style="margin:-6px 0 8px">${esc(f.name)}</div>
+  <label class="l" for="f-amount">실제 결제 금액</label>
+  <input class="inp amtinp" id="f-amount" type="text" inputmode="numeric" placeholder="0" value="${fmtN(f.amount)}"><div class="amtview" id="f-amtview">${f.amount ? won(f.amount) : ''}</div>
+  <label class="l" for="f-date">구매한 날짜</label><input class="inp" id="f-date" type="date" value="${f.date}">
+  <button class="chip ${f.rec ? 'on' : ''}" style="margin-top:12px" data-act="cartRecToggle">${f.rec ? '✓ ' : ''}가계부에 지출로 기록</button>
+  ${f.rec ? `<span class="l">카테고리</span><div class="chips">${catsOf('out').map(c => `<button class="chip ${f.cat === c.id ? 'on' : ''}" data-act="cartBuyCat" data-id="${c.id}">${esc(c.emoji + ' ' + c.name)}</button>`).join('')}</div>
+  <label class="l" for="f-pay">결제수단</label><select class="inp" id="f-pay">${live(S.pays).map(p => `<option value="${p.id}" ${f.pay === p.id ? 'selected' : ''}>${esc(payIcon(p) + ' ' + p.name)}</option>`).join('')}</select>` : '<div class="hint">기록하지 않으면 장바구니에서만 구매 완료로 바뀌어요.</div>'}
+  <div class="btnrow"><button class="btn primary" data-act="cartBuySave">구매 완료</button></div>`;
 }
 
 /* ---------- 관리 ---------- */
@@ -638,6 +727,38 @@ document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el) return;
   const d = el.dataset, f = ui.f;
   switch (d.act) {
+    case 'cartFilter': ui.cf = d.k; render(); break;
+    case 'cartEdit': openCartForm(S.cart.find(i => i.id === d.id)); break;
+    case 'cartPrio': cartSync(); f.prio = d.k; setSheet(cartFormHTML()); break;
+    case 'cartCat': cartSync(); f.cat = f.cat === d.id ? '' : d.id; setSheet(cartFormHTML()); break;
+    case 'cartSave': {
+      cartSync(); if (!f.name) { toast('물건 이름을 입력해 주세요'); break; }
+      let it = f.id && S.cart.find(x => x.id === f.id); if (!it) { it = { id: uid(), c: Date.now(), done: 0 }; S.cart.push(it); }
+      Object.assign(it, { name: f.name, price: f.amount, qty: f.qty, prio: f.prio, cat: f.cat, memo: f.memo, url: safeUrl(f.url), d: 0 }); touch(it);
+      save(); closeSheet(); render(); toast('저장했어요'); break;
+    }
+    case 'cartDel': if (confirm('이 물건을 장바구니에서 삭제할까요?')) { const it = S.cart.find(x => x.id === f.id); it.d = 1; touch(it); save(); closeSheet(); render(); toast('삭제했어요'); } break;
+    case 'cartClear': if (confirm('구매 완료한 항목을 모두 삭제할까요? (가계부 지출 기록은 그대로 남아요)')) { live(S.cart).filter(i => i.done).forEach(i => { i.d = 1; touch(i); }); save(); render(); toast('정리했어요'); } break;
+    case 'cartDone': {
+      const it = S.cart.find(i => i.id === d.id);
+      if (!it.done) { openBuyForm(it); break; }
+      if (confirm('구매 완료를 취소할까요?' + (it.txId ? ' 가계부에 기록한 지출도 함께 삭제돼요.' : ''))) {
+        if (it.txId) { const t = S.tx.find(x => x.id === it.txId); if (t) { t.d = 1; touch(t); } }
+        it.done = 0; it.doneAt = ''; it.paid = 0; it.txId = ''; touch(it); save(); render(); toast('구매 완료를 취소했어요');
+      } break;
+    }
+    case 'cartRecToggle': cartSync(); f.rec = !f.rec; setSheet(buyFormHTML()); break;
+    case 'cartBuyCat': cartSync(); f.cat = d.id; setSheet(buyFormHTML()); break;
+    case 'cartBuySave': {
+      cartSync(); const it = S.cart.find(x => x.id === f.id);
+      if (f.rec && !f.amount) { toast('결제 금액을 입력해 주세요'); break; }
+      let note = '';
+      if (f.rec) {
+        const t = { id: uid(), type: 'out', amount: f.amount, date: f.date, cat: f.cat, pay: f.pay, memo: it.name, tags: [], u: Date.now() };
+        S.tx.push(t); it.txId = t.id; note = budgetNote(t);
+      }
+      it.done = 1; it.doneAt = f.date; it.paid = f.amount; touch(it); save(); closeSheet(); render(); toast(note || (f.rec ? '구매 완료! 가계부에도 기록했어요' : '구매 완료로 바꿨어요')); break;
+    }
     case 'tab': ui.tab = d.k; render(); window.scrollTo(0, 0); break;
     case 'prev': ui.ym = addMonth(ui.ym, -1); render(); break;
     case 'next': ui.ym = addMonth(ui.ym, 1); render(); break;
@@ -652,7 +773,7 @@ document.addEventListener('click', e => {
     case 'catall': ui.ex[ui.st] = {}; render(); break;
     case 'catnone': { const ex = {}; monthTx(ui.ym).filter(t => t.type === ui.st).forEach(t => { ex[t.cat] = 1; }); ui.ex[ui.st] = ex; render(); break; }
     case 'ftoggle': ui.fopen = !ui.fopen; render(); break;
-    case 'add': openTxForm(); break;
+    case 'add': if (ui.tab === 'cart') openCartForm(); else openTxForm(); break;
     case 'edit': openTxForm(S.tx.find(t => t.id === d.id)); break;
     case 'ftype': syncForm(); f.type = d.k; f.cat = (catsOf(d.k)[0] || {}).id || '';
       if (d.k === 'xfer' && (!f.to || f.to === f.pay)) f.to = (live(S.pays).find(p => p.id !== f.pay) || {}).id || '';
@@ -745,6 +866,7 @@ document.addEventListener('input', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset && t.dataset.filter) { ui[t.dataset.filter] = t.value; render(); }
+  if (t.dataset && 'csort' in t.dataset) { ui.cso = t.value; render(); }
   if (t.dataset && t.dataset.bud) { setBudget(t.dataset.bud, num(t.value)); render(); toast('예산을 저장했어요'); }
 });
 
@@ -765,7 +887,7 @@ async function pushNow() {
 // a: 이 기기, b: 시트. 항목별로 더 늦게 수정한 쪽을 쓴다(삭제도 수정으로 취급)
 function mergeStates(a, b) {
   const m = { ...b, ...a };
-  ['tx', 'cats', 'pays', 'budgets', 'rec', 'pts', 'plog'].forEach(k => {
+  ['tx', 'cats', 'pays', 'budgets', 'rec', 'pts', 'plog', 'cart'].forEach(k => {
     const map = new Map();
     [...(b[k] || []), ...(a[k] || [])].forEach(x => { const o = map.get(x.id); if (!o || (x.u || 0) >= (o.u || 0)) map.set(x.id, x); });
     m[k] = [...map.values()];
