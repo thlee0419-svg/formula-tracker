@@ -1,6 +1,6 @@
 // 서비스 워커(주식 대시보드 + 습관의 숲 + 가계부 + 건강 관리): 오프라인에서도 앱이 열리도록 화면 파일을 보관한다.
 // 구글 시트 통신(투자 데이터, 습관·가계부 동기화)은 건드리지 않는다.
-const CACHE = 'apps-v4';
+const CACHE = 'apps-v5';
 const CHART_URL = 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js';
 const SHELL = ['./stocks.html', './habits.html', './ledger.html', './health.html', './manifest.webmanifest', './habits.webmanifest', './ledger.webmanifest', './health.webmanifest', './icons/habits-192.png', './icons/habits-512.png', './icons/habits-apple-touch.png', './icons/ledger-192.png', './icons/ledger-512.png', './icons/ledger-apple-touch.png', './icons/health-192.png', './icons/health-512.png', './icons/health-apple-touch.png', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', CHART_URL];
 

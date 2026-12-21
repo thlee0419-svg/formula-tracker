@@ -217,6 +217,10 @@
   #ask p { font-size:15px; line-height:1.55; }
   #toast { white-space:pre-line; position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px); background:#222; color:#fff; padding:11px 18px; border-radius:99px; font-size:14px; opacity:0; pointer-events:none; transition:.25s; z-index:60; max-width:90vw; text-align:center; }
   #toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
+  .tabs button { font-size:14px; }
+  .rtools { display:flex; gap:8px; margin-bottom:10px; }
+  .rtools input { flex:1; min-width:0; }
+  .mhead { font-size:14px; font-weight:700; color:var(--text2); margin:1.1rem 0 .4rem; }
   .note { font-size:12.5px; color:var(--text3); line-height:1.6; margin-top:1.5rem; text-align:center; }
 </style>
 </head>
@@ -239,6 +243,7 @@
   </div>
   <div id="viewJournal" hidden></div>
   <div id="viewReport" hidden></div>
+  <div id="viewReading" hidden></div>
 </div>
 
 <div id="overlay" data-act="close"></div>
@@ -260,6 +265,10 @@ const WS_MSG = {2:'2주 연속 달성! 좋은 리듬이에요',4:'4주 연속! �
 const MS_MSG = {3:'3일 연속! 좋은 출발이에요',7:'일주일 연속! 불씨가 붙었어요',14:'2주 연속! 리듬이 잡히고 있어요',21:'21일 연속! 습관의 싹이 보여요',30:'한 달 연속! 정말 대단해요',50:'50일 연속! 반환점이 보여요',66:'66일 연속! 습관이 자리 잡기 시작한다고 자주 말하는 시점이에요',100:'백일 연속! 흔들리지 않는 힘이에요',150:'150일 연속! 이제 생활의 일부예요',200:'200일 연속! 놀라운 꾸준함이에요',300:'300일 연속! 거의 다 왔어요',365:'1년 연속! 한 해를 통째로 해냈어요',500:'500일 연속! 습관이 몸에 배었어요'};
 const STAGES = [[0,'씨앗'],[1,'새싹'],[7,'어린 싹'],[30,'묘목'],[100,'젊은 나무'],[250,'든든한 나무'],[500,'거목']];
 
+const READ_TYPES = ['어린이 도서','교육 논문'];
+const RT = { '어린이 도서': { em:'📕', u:'권' }, '교육 논문': { em:'📄', u:'편' } };
+const rtOf = t => RT[t] || { em:'📖', u:'건' };
+const WEEKLYREAD = { id:'weeklyread', emoji:'📖', name:'주간 독서·논문 (어린이 도서 1권 또는 교육 논문 1편)', group:'growth', kind:'items', weekly:1, goal:52, plan:'', hint:'' };
 const DEFAULTS = [
   { id:'yt',       emoji:'📵', name:'남는 시간에 습관적으로 유튜브 보지 않기', group:'att', kind:'avoid', plan:'남는 시간이 생기면 → 유튜브 대신 책을 펴고 한 페이지만 읽기', hint:'어떤 상황에서 유튜브를 봤나요? (예: 퇴근 후 침대에서 무심코)' },
   { id:'calm',     emoji:'🌿', name:'어떤 순간에도 짜증내지 않기', group:'att', kind:'avoid', plan:'짜증이 올라오면 → 숨을 천천히 세 번 쉬고, 한 템포 뒤에 말하기', hint:'무엇 때문에, 어떤 상황에서 짜증이 났나요?' },
@@ -270,6 +279,7 @@ const DEFAULTS = [
   { id:'english',  emoji:'🦉', name:'영어 공부 (Duolingo)', group:'growth', kind:'do', plan:'', hint:'Duolingo 외에 한 것이 있나요? (예: 레슨 3개, 영어 기사)' },
   { id:'stock',    emoji:'📈', name:'주식 공부', group:'growth', kind:'do', plan:'', hint:'무엇을 공부했나요? (종목, 주제, 읽은 자료)' },
   { id:'research', emoji:'🎓', name:'교육 관련 연구', group:'growth', kind:'do', plan:'', hint:'어떤 연구를 했나요? (주제, 읽은 논문·자료)' },
+  WEEKLYREAD,
 ];
 
 /* ---------- 날짜 도우미 ---------- */
@@ -293,10 +303,11 @@ function load() {
   } catch (e) {}
   return blank();
 }
-function norm(j) { j.notes = j.notes || {}; j.slips = j.slips || {}; j.rest = j.rest || {};
+function norm(j) { j.notes = j.notes || {}; j.slips = j.slips || {}; j.rest = j.rest || {}; j.items = j.items || {}; j.mig = j.mig || {};
+  if (!j.mig.weeklyread) { if (!(j.habits || []).some(h => h.id === 'weeklyread')) j.habits.push({ ...WEEKLYREAD }); j.mig.weeklyread = 1; }   // 주간 독서·논문 나무를 한 번만 추가
   (j.habits || []).forEach(h => { if (h.id === 'workout' && h.weekly === undefined) h.weekly = 3; });   // 운동은 주 3회 목표로 한 번만 전환
   return j; }
-function blank() { return { habits: DEFAULTS.map(d => ({...d})), log: {}, notes: {}, slips: {}, rest: {} }; }
+function blank() { return { habits: DEFAULTS.map(d => ({...d})), log: {}, notes: {}, slips: {}, rest: {}, items: {}, mig: { weeklyread: 1 } }; }
 function lsGet(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }
 function lsSet(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
 function saveLocal() {
@@ -319,9 +330,15 @@ const slipsOf = (id, date) => (S.slips[id] && S.slips[id][date]) || [];
 const habit = id => S.habits.find(h => h.id === id);
 const restOf = (id, date) => (S.rest[id] && S.rest[id][date]) || null;
 const hintOf = h => h.hint || (DEFAULTS.find(d => d.id === h.id) || {}).hint || (h.kind === 'avoid' ? '어떤 상황이었나요?' : '무엇을 했나요?');
+const itemsOf = id => (S.items && S.items[id]) || [];
+const itemsOn = (id, date) => itemsOf(id).filter(x => x.date === date);
+const goalOf = h => (h && h.goal) || GOAL;
+const unitOf = h => h && h.kind === 'items' ? '회' : '일';
+const progress = id => { const h = habit(id); return h && h.kind === 'items' ? itemsOf(id).length : countDays(id); };
 const normKey = t => t.trim().replace(/\s+/g,' ').toLowerCase();
 
-function stageIdx(days) { let i = 0; STAGES.forEach((s,k) => { if (days >= s[0]) i = k; }); return i; }
+function stageDefs(goal) { let prev = 0; return STAGES.map(([d, n], k) => { const t = k === 0 ? 0 : Math.max(prev + 1, Math.round(d * goal / GOAL)); prev = t; return [t, n]; }); }
+function stageIdx(days, goal = GOAL) { let i = 0; stageDefs(goal).forEach((s,k) => { if (days >= s[0]) i = k; }); return i; }
 function wiltLevel(id) {
   const ds = doneDates(id);
   if (!ds.length) return 0;
@@ -404,11 +421,11 @@ function hash(str) { let h = 2166136261; for (const c of str) { h ^= c.charCodeA
 function mulberry32(a) { return function() { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
 const lerp = (a,b,t) => a + (b-a)*t;
 
-function treeSVG(days, wilt, key, streak = 0) {
+function treeSVG(days, wilt, key, streak = 0, goal = GOAL) {
   const rnd = mulberry32(hash(key));
-  const p = Math.min(days / GOAL, 1);
+  const p = Math.min(days / goal, 1), eq = days * GOAL / goal;
   let body = '';
-  const wrap = inner => `<svg viewBox="0 0 200 190" role="img" aria-label="${days}일 자란 나무">${inner}</svg>`;
+  const wrap = inner => `<svg viewBox="0 0 200 190" role="img" aria-label="${days} 자란 나무">${inner}</svg>`;
   let s = `<ellipse cx="100" cy="182" rx="${46 + p*30}" ry="7" style="fill:var(--ground)"/>`;
   if (days <= 0) {
     s += `<ellipse cx="100" cy="176" rx="8" ry="5.5" fill="#8a6a45"/><path d="M95 173 q5 -4 10 0" stroke="#6b4f30" stroke-width="1.3" fill="none"/>`;
@@ -421,7 +438,7 @@ function treeSVG(days, wilt, key, streak = 0) {
     if (t >= 3) aura += `<text x="38" y="60" font-size="12">✦</text><text x="158" y="78" font-size="10">✦</text><text x="150" y="40" font-size="13">✨</text>`;
     if (t >= 4) aura += `<circle cx="100" cy="105" r="88" fill="none" stroke="#ffd25a" stroke-opacity=".5" stroke-width="1.5" stroke-dasharray="3 5"/>`;
   }
-  const maxD = days < 7 ? 1 : days < 30 ? 2 : days < 100 ? 3 : days < 250 ? 4 : 5;
+  const maxD = eq < 7 ? 1 : eq < 30 ? 2 : eq < 100 ? 3 : eq < 250 ? 4 : 5;
   const L0 = 10 + 40 * Math.sqrt(p);
   const w0 = 2 + 7 * Math.sqrt(p);
   const droop = wilt * 9;
@@ -453,7 +470,7 @@ function treeSVG(days, wilt, key, streak = 0) {
 
   const fruitOn = p >= 1;
   leaves.forEach(([x, y, rr]) => {
-    if (days < 7) {   // 새싹: 떡잎 두 장
+    if (eq < 7) {   // 새싹: 떡잎 두 장
       body += `<ellipse cx="${(x-5).toFixed(1)}" cy="${(y-1).toFixed(1)}" rx="6" ry="3.2" transform="rotate(-25 ${(x-5).toFixed(1)} ${(y-1).toFixed(1)})" fill="${leafColor()}"/>`;
       body += `<ellipse cx="${(x+5).toFixed(1)}" cy="${(y-1).toFixed(1)}" rx="6" ry="3.2" transform="rotate(25 ${(x+5).toFixed(1)} ${(y-1).toFixed(1)})" fill="${leafColor()}"/>`;
       return;
@@ -474,9 +491,9 @@ function treeSVG(days, wilt, key, streak = 0) {
 
 /* ---------- 화면 ---------- */
 const ui = { tab: 'forest', date: todayStr(), open: null, mode: null, cal: todayStr().slice(0,7), formId: null, day: null,
-  jf: 'all', jp: '30', jfrom: addDays(todayStr(), -29), jto: todayStr(), rm: todayStr().slice(0,7) };
+  ie: null, rf: 'all', rq: '', jf: 'all', jp: '30', jfrom: addDays(todayStr(), -29), jto: todayStr(), rm: todayStr().slice(0,7) };
 const $ = id => document.getElementById(id);
-const TABS = [['forest','🌳 숲'],['journal','📒 일지'],['report','📊 리포트']];
+const TABS = [['forest','🌳 숲'],['journal','📒 일지'],['report','📊 리포트'],['reading','📖 읽기']];
 
 function render() {
   $('demoBanner').hidden = !S.demo;
@@ -484,8 +501,10 @@ function render() {
   $('viewForest').hidden = ui.tab !== 'forest';
   $('viewJournal').hidden = ui.tab !== 'journal';
   $('viewReport').hidden = ui.tab !== 'report';
+  $('viewReading').hidden = ui.tab !== 'reading';
   if (ui.tab === 'journal') { $('viewJournal').innerHTML = journalHTML(); return; }
   if (ui.tab === 'report') { $('viewReport').innerHTML = reportHTML(); return; }
+  if (ui.tab === 'reading') { $('viewReading').innerHTML = readingHTML(); return; }
 
   const t = todayStr(), vd = ui.date;
   const dd = parse(vd);
@@ -521,7 +540,7 @@ function render() {
 }
 
 function card(h, vd) {
-  const days = countDays(h.id), w = wiltLevel(h.id), done = isDone(h.id, vd);
+  const days = progress(h.id), goal = goalOf(h), unit = unitOf(h), w = wiltLevel(h.id), done = isDone(h.id, vd);
   const sk = streaks(h.id), st = sk.cur, id = esc(h.id);
   let detail = '', acts = '';
   if (h.kind === 'avoid') {
@@ -529,13 +548,17 @@ function card(h, vd) {
     if (sl.length) detail = `<div class="cdetail bad">✗ ${sl.length}회 · ${esc(sl[sl.length-1].t)}</div>`;
     acts = `<button class="check ${done ? 'done' : ''}" data-act="toggle" data-id="${id}">${done ? '✓ 지켰어요' : '지켰어요'}</button>` +
            `<button class="check slip ${sl.length ? 'on' : ''}" data-act="slip" data-id="${id}">${sl.length ? `못 지킴 ${sl.length}` : '못 지킴'}</button>`;
+  } else if (h.kind === 'items') {
+    const s0 = wStart(vd), wk = itemsOf(h.id).filter(x => x.date >= s0 && x.date <= addDays(s0, 6));
+    if (wk.length) detail = `<div class="cdetail">${wk.map(x => `${rtOf(x.type).em} ${esc(x.title)}`).join(' · ')}</div>`;
+    acts = `<button class="check ${done ? 'done' : ''}" data-act="addItem" data-id="${id}" data-date="${vd}">${done ? '＋ 하나 더' : '＋ 읽었어요'}</button>`;
   } else {
     const n = noteOf(h.id, vd);
     if (done && n && (n.t || n.m)) detail = `<div class="cdetail">${esc(n.t || '')}${n.m ? ` · ${n.m}분` : ''}</div>`;
     acts = `<button class="check ${done ? 'done' : ''}" data-act="toggle" data-id="${id}">${done ? '✓ 했어요' : '했나요?'}</button>` +
            (done ? `<button class="check note" data-act="editDay" data-id="${id}" data-date="${vd}" aria-label="내용 적기">✎</button>` : '');
   }
-  if (!detail && !done && vd === todayStr() && st >= 3 && !restOf(h.id, vd)) detail = `<div class="nudge">오늘 ${h.kind === 'avoid' ? '지키면' : '하면'} ${st+1}일 연속!</div>`;
+  if (!detail && !done && vd === todayStr() && st >= 3 && !(h.weekly > 0) && !restOf(h.id, vd)) detail = `<div class="nudge">오늘 ${h.kind === 'avoid' ? '지키면' : '하면'} ${st+1}일 연속!</div>`;
   let wkBlock = '';
   if (h.weekly > 0) {
     const s0 = wStart(vd), wi = weekInfo(h.id, s0), t0 = todayStr();
@@ -550,14 +573,14 @@ function card(h, vd) {
     }
     wkBlock = `<div class="wk"><span>${wi.current ? '이번 주' : '그 주'} <b>${wi.done}/${wi.target || h.weekly}</b></span><span class="pips">${pips}</span></div>${msg ? `<div class="nudge" style="margin-top:4px;${wi.hit ? 'color:var(--accent)' : ''}">${msg}</div>` : ''}`;
   }
-  const right = w > 0 ? '<span class="wilt">시들어가요</span>' : (st >= 2 ? `<span class="fire">🔥 ${st}${sk.unit} 연속</span>` : `<span>${STAGES[stageIdx(days)][1]}</span>`);
+  const right = w > 0 ? '<span class="wilt">시들어가요</span>' : (st >= 2 ? `<span class="fire">🔥 ${st}${sk.unit} 연속</span>` : `<span>${STAGES[stageIdx(days, goal)][1]}</span>`);
   return `<div class="hcard">
     <button class="hit" data-act="open" data-id="${id}">
-      ${treeSVG(days, w, h.id, sk.unit === '주' ? st * 7 : st)}
+      ${treeSVG(days, w, h.id, sk.unit === '주' ? st * 7 : st, goal)}
       <div class="hname">${esc(h.emoji)} ${esc(h.name)}</div>
     </button>
-    <div class="hmeta"><span><b>${days}</b> / ${GOAL}일</span>${right}</div>
-    <div class="bar"><i style="width:${Math.min(days/GOAL*100,100)}%"></i></div>
+    <div class="hmeta"><span><b>${days}</b> / ${goal}${unit}</span>${right}</div>
+    <div class="bar"><i style="width:${Math.min(days/goal*100,100)}%"></i></div>
     ${wkBlock}
     ${detail}
     ${restOf(h.id, vd) ? `<div class="restbadge">🌙 ${esc(restOf(h.id, vd))} · 연속은 유지돼요</div>` : ''}
@@ -583,12 +606,14 @@ function journalHTML() {
   const push = (d, o) => (byDate[d] = byDate[d] || []).push(o);
   hs.forEach(h => {
     const ds = doneDates(h.id).filter(inR);
-    ds.forEach(d => push(d, { h, kind:'done', n: noteOf(h.id, d) }));
+    let nItems = 0;
+    if (h.kind === 'items') itemsOf(h.id).filter(x => inR(x.date)).forEach(it => { push(it.date, { h, kind:'item', it }); nItems++; });
+    else ds.forEach(d => push(d, { h, kind:'done', n: noteOf(h.id, d) }));
     let slips = 0; const sl = S.slips[h.id] || {};
     Object.keys(sl).filter(inR).forEach(d => sl[d].forEach(s => { push(d, { h, kind:'slip', s }); slips++; }));
     let rests = 0;
     Object.keys(S.rest[h.id] || {}).filter(d => inR(d) && d <= todayStr()).forEach(d => { push(d, { h, kind:'rest', why: S.rest[h.id][d] }); rests++; });
-    sum.push({ h, days: ds.length, slips, rests, mins: ds.reduce((a,d) => a + ((noteOf(h.id, d) || {}).m || 0), 0) });
+    sum.push({ h, days: ds.length, nItems, slips, rests, mins: ds.reduce((a,d) => a + ((noteOf(h.id, d) || {}).m || 0), 0) });
   });
   const dates = Object.keys(byDate).sort().reverse();
   const presets = [['week','이번 주'],['month','이번 달'],['30','최근 30일'],['all','전체']];
@@ -600,6 +625,7 @@ function journalHTML() {
   const span = ui.jfrom && ui.jto ? diff(ui.jto, ui.jfrom) + 1 : null;
   const chips = sum.filter(x => x.days || x.slips || x.rests).map(x => {
     const rs = x.rests ? ` · 쉼 ${x.rests}일` : '';
+    if (x.h.kind === 'items') return `<span title="${esc(x.h.name)}">${esc(x.h.emoji)} ${x.nItems}건${rs}</span>`;
     return x.h.kind === 'avoid'
       ? `<span class="${x.slips ? 'bad' : ''}" title="${esc(x.h.name)}">${esc(x.h.emoji)} 지킴 ${x.days}일${x.slips ? ` · 못 지킴 ${x.slips}회` : ''}${rs}</span>`
       : `<span title="${esc(x.h.name)}">${esc(x.h.emoji)} ${x.days}일${x.mins ? ` · ${fmtMin(x.mins)}` : ''}${rs}</span>`; }).join('');
@@ -607,11 +633,13 @@ function journalHTML() {
   out += `<div class="hint" style="margin:0 0 4px">${span ? `${span}일 중 기록이 있는 날 ${dates.length}일` : `기록이 있는 날 ${dates.length}일`}</div><div class="rsum">${chips}</div>`;
   dates.forEach(d => {
     out += `<div class="jdate">${dateLabel(d)}</div>`;
-    const rank = { done: 0, rest: 1, slip: 2 };
+    const rank = { done: 0, item: 0, rest: 1, slip: 2 };
     byDate[d].sort((a,b) => rank[a.kind] - rank[b.kind]).forEach(e => {
       const hid = esc(e.h.id);
       if (e.kind === 'rest') {
         out += `<button class="entry rest" data-act="editDay" data-id="${hid}" data-date="${d}"><span class="em">${esc(e.h.emoji)}</span><span class="tx"><div class="t1">🌙 쉬어감 · ${esc(e.why)}</div><div class="t2">${esc(e.h.name)}</div></span></button>`;
+      } else if (e.kind === 'item') {
+        out += itemEntry(e.h, e.it, false);
       } else if (e.kind === 'slip') {
         out += `<button class="entry bad" data-act="editDay" data-id="${hid}" data-date="${d}"><span class="em">${esc(e.h.emoji)}</span><span class="tx"><div class="t1">✗ ${esc(e.s.t)}${e.s.at ? ` (${e.s.at})` : ''}</div><div class="t2">${esc(e.h.name)}</div></span></button>`;
       } else {
@@ -738,6 +766,8 @@ function reportHTML() {
     }).join('') + `</div>`;
   }
 
+  const readIts = hs.filter(h => h.kind === 'items').flatMap(h => itemsOf(h.id).filter(x => x.date.startsWith(mi.ym)).map(it => ({ h, it }))).sort((a, b) => b.it.date.localeCompare(a.it.date));
+  const readCard = readIts.length ? `<div class="card"><div class="rcard-title">📖 이번 달 읽은 것 (${readIts.length}건)</div>` + readIts.map(({ h, it }) => itemEntry(h, it, true)).join('') + `</div>` : '';
   return nav + `
     <div class="card"><div class="bigrate"><b>${pct}%</b><span>${deltaHTML(delta)}<span class="hint"> 지난달 대비</span></span></div>
       <div class="bar" style="margin:12px 0 8px"><i style="width:${pct}%"></i></div>
@@ -747,12 +777,60 @@ function reportHTML() {
       <div class="hint">진할수록 그날 더 많은 습관을 해냈어요.</div></div>
     <div class="card"><div class="rcard-title">📈 주차별 · 요일별 달성률</div>${bars(weeks)}<div style="height:14px"></div>${wdRate.length ? bars(wdRate.map(x => [x.n, x.r])) : ''}</div>
     <div class="card"><div class="rcard-title">🌳 습관별 성적</div>${rows}</div>
-    ${slipCard}${doCard}`;
+    ${slipCard}${doCard}${readCard}`;
+}
+
+/* ---------- 읽은 것 (책·논문) ---------- */
+function itemEntry(h, it, showDate) {
+  const r = rtOf(it.type);
+  return `<button class="entry" data-act="editItem" data-id="${esc(h.id)}" data-date="${it.date}" data-item="${esc(it.id)}"><span class="em">${r.em}</span><span class="tx"><div class="t1">${esc(it.title)}${it.author ? ` · ${esc(it.author)}` : ''}</div><div class="t2">${esc(it.type)}${showDate ? ` · ${dateLabel(it.date)}` : ''}${it.note ? ` · ${esc(it.note)}` : ''}</div></span></button>`;
+}
+const sortedItems = h => itemsOf(h.id).slice().sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id));
+function readCounts(list) { const o = {}; READ_TYPES.forEach(t => { o[t] = list.filter(x => x.type === t).length; }); return o; }
+function readSummaryHTML(h) {
+  const all = sortedItems(h), c = readCounts(all);
+  return `<div class="card ins"><b>📖 읽은 것 정리</b><div class="hint">어린이 도서 ${c['어린이 도서']}권 · 교육 논문 ${c['교육 논문']}편 (전체 ${all.length}건)</div>` +
+    (all.length ? `<h4>최근 기록</h4>` + all.slice(0, 8).map(it => itemEntry(h, it, true)).join('') + `<div class="hint">전체 기록은 “📖 읽기” 탭에서 볼 수 있어요.</div>` : `<div class="hint">아직 기록이 없어요. “＋ 읽었어요”로 제목을 남겨 보세요.</div>`) + `</div>`;
+}
+function readingHTML() {
+  const h = S.habits.find(x => x.kind === 'items');
+  if (!h) return `<div class="empty-msg">읽은 것을 모아 볼 나무가 없어요.<br>숲 화면의 “＋ 새 나무 심기”에서 기록 방식을 “읽은 것 목록”으로 정해 주세요.</div>`;
+  const t = todayStr(), all = sortedItems(h), wi = weekInfo(h.id, wStart(t)), sk = weeklyStreak(h.id), c = readCounts(all);
+  const yr = all.filter(x => x.date.startsWith(t.slice(0, 4))).length, mo = all.filter(x => x.date.startsWith(t.slice(0, 7))).length;
+  const wk = all.filter(x => x.date >= wi.start && x.date <= wi.end);
+  const msg = wi.target === 0 ? '이번 주는 쉬는 주예요 🌙' : wi.hit ? `🎉 이번 주 목표 달성! ${wk.map(x => `${rtOf(x.type).em} ${esc(x.title)}`).join(', ')}` : `아직 이번 주 기록이 없어요. 어린이 도서 또는 교육 논문 ${h.weekly}건을 읽어 보세요.`;
+  let list = all.filter(x => ui.rf === 'all' || x.type === ui.rf);
+  if (ui.rq) { const q = ui.rq.toLowerCase(); list = list.filter(x => `${x.title} ${x.author || ''} ${x.note || ''}`.toLowerCase().includes(q)); }
+  let body = '', cur = '';
+  list.forEach(it => { const ym = it.date.slice(0, 7);
+    if (ym !== cur) { cur = ym; const n = list.filter(x => x.date.startsWith(ym)).length; body += `<div class="mhead">${ym.slice(0, 4)}년 ${+ym.slice(5)}월 · ${n}건</div>`; }
+    body += itemEntry(h, it, true); });
+  const filt = [['all', '전체 ' + all.length], ...READ_TYPES.map(k => [k, `${rtOf(k).em} ${k} ${c[k]}`])];
+  return `<div class="card"><div class="rcard-title">📖 이번 주 목표 · 어린이 도서 또는 교육 논문 ${h.weekly}건</div>
+      <div class="bigrate"><b>${wi.done}/${wi.target || h.weekly}</b><span class="hint">${sk.cur ? `🔥 ${sk.cur}주 연속 달성 중` : '연속 기록 시작 전'} · 최장 ${sk.best}주</span></div>
+      <div class="hint" style="margin:8px 0 0">${msg}</div>
+      <div class="btnrow"><button class="btn primary" data-act="addItem" data-id="${esc(h.id)}" data-date="${t}">＋ 읽은 것 기록하기</button></div></div>
+    <div class="stats"><div class="stat"><b>${c['어린이 도서']}권</b><span>어린이 도서</span></div><div class="stat"><b>${c['교육 논문']}편</b><span>교육 논문</span></div><div class="stat"><b>${yr}건</b><span>올해 · 이번 달 ${mo}</span></div></div>
+    ${weeklyChart(h)}
+    <h2>📚 전체 기록</h2>
+    <div class="range">${filt.map(([k, l]) => `<button class="${ui.rf === k ? 'on' : ''}" data-act="rfilter" data-id="${esc(k)}">${esc(l)}</button>`).join('')}</div>
+    <div class="rtools"><input type="text" data-rq="1" value="${esc(ui.rq)}" placeholder="제목·지은이·메모 검색" aria-label="검색"></div>
+    ${list.length ? body : `<div class="empty-msg">${all.length ? '조건에 맞는 기록이 없어요.' : '아직 읽은 기록이 없어요.<br>첫 번째 책이나 논문을 기록해 보세요.'}</div>`}`;
+}
+function itemDayBody(h, date) {
+  const its = itemsOn(h.id, date), ed = its.find(x => x.id === ui.ie) || null, v = ed || { type: READ_TYPES[0], title: '', author: '', note: '' };
+  return (its.length ? `<label class="l">이날 읽은 것 (${its.length}건)</label>` + its.map(it => itemEntry(h, it, false)).join('') : '') +
+    `<label class="l" for="i-type">${ed ? '기록 수정' : '읽은 것 기록'}</label>
+    <select id="i-type">${READ_TYPES.map(k => `<option value="${esc(k)}" ${v.type === k ? 'selected' : ''}>${rtOf(k).em} ${esc(k)}</option>`).join('')}</select>
+    <label class="l" for="i-title">제목</label><input type="text" id="i-title" maxlength="120" value="${esc(v.title)}" placeholder="예) 마당을 나온 암탉 / 논문 제목">
+    <label class="l" for="i-author">지은이·학술지 (선택)</label><input type="text" id="i-author" maxlength="80" value="${esc(v.author || '')}" placeholder="예) 황선미 / 한국초등교육">
+    <label class="l" for="i-note">한 줄 메모 (선택)</label><textarea id="i-note" placeholder="느낀 점, 수업에 쓸 점 등">${esc(v.note || '')}</textarea>
+    <div class="btnrow">${ed ? `<button class="btn danger" data-act="delItem" data-item="${esc(ed.id)}">삭제</button><button class="btn ghost" data-act="newItem">새로 추가</button>` : ''}<button class="btn primary" data-act="saveItem">${ed ? '저장' : '기록하기'}</button></div>`;
 }
 
 /* ---------- 시트 ---------- */
 function openSheet() { $('overlay').classList.add('on'); $('sheet').classList.add('on'); }
-function closeSheet() { $('overlay').classList.remove('on'); $('sheet').classList.remove('on'); ui.open = null; ui.mode = null; ui.day = null; }
+function closeSheet() { $('overlay').classList.remove('on'); $('sheet').classList.remove('on'); ui.open = null; ui.mode = null; ui.day = null; ui.ie = null; }
 function setSheet(html) { const sh = $('sheet'), top = sh.scrollTop; sh.innerHTML = html; sh.scrollTop = top; openSheet(); }
 const chipsHTML = (list, target) => list.length ? `<div class="chips">${list.map(t => `<button class="chipbtn" data-act="useChip" data-target="${target}" data-val="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : '';
 
@@ -818,10 +896,10 @@ function streakPanel(h, st) {
 }
 
 function detailHTML(h) {
-  const days = countDays(h.id), w = wiltLevel(h.id), si = stageIdx(days), st = streaks(h.id);
-  const next = STAGES[si+1];
+  const days = progress(h.id), goal = goalOf(h), unit = unitOf(h), w = wiltLevel(h.id), si = stageIdx(days, goal), st = streaks(h.id);
+  const defs = stageDefs(goal), next = defs[si+1];
   const h8 = h.weekly > 0 ? weekHist(h.id, 8).filter(w => w.target > 0 && (w.ended || w.hit)) : [];
-  const sub = next ? `다음 단계 「${next[1]}」까지 ${next[0]-days}일` : '500일을 모두 채웠어요! 🎉';
+  const sub = next ? `다음 단계 「${next[1]}」까지 ${next[0]-days}${unit}` : `${goal}${unit}을 모두 채웠어요! 🎉`;
   const [cy, cm] = ui.cal.split('-').map(Number);
   const first = new Date(cy, cm-1, 1), last = new Date(cy, cm, 0).getDate();
   const t = todayStr();
@@ -834,10 +912,10 @@ function detailHTML(h) {
   }
   return `
     <div class="sheet-head"><h3>${esc(h.emoji)} ${esc(h.name)}</h3><button class="icon-btn" data-act="close" aria-label="닫기">✕</button></div>
-    <div style="max-width:210px;margin:0 auto">${treeSVG(days, w, h.id, st.unit === '주' ? st.cur * 7 : st.cur)}</div>
-    <div class="stage"><div class="nm">${STAGES[si][1]} · ${days} / ${GOAL}일</div>
+    <div style="max-width:210px;margin:0 auto">${treeSVG(days, w, h.id, st.unit === '주' ? st.cur * 7 : st.cur, goal)}</div>
+    <div class="stage"><div class="nm">${STAGES[si][1]} · ${days} / ${goal}${unit}</div>
       <div class="sub">${sub}${w > 0 ? ' · 물이 필요해요 💧' : ''}</div></div>
-    <div class="bar"><i style="width:${Math.min(days/GOAL*100,100)}%"></i></div>
+    <div class="bar"><i style="width:${Math.min(days/goal*100,100)}%"></i></div>
     <div class="stats">
       <div class="stat"><b>${st.cur}${st.unit}</b><span>현재 연속</span></div>
       <div class="stat"><b>${st.best}${st.unit}</b><span>최장 연속</span></div>
@@ -845,8 +923,7 @@ function detailHTML(h) {
     </div>
     ${h.weekly > 0 ? weeklyChart(h) : ''}
     ${streakPanel(h, st)}
-    ${insightHTML(h)}
-    ${recentListHTML(h)}
+    ${h.kind === 'items' ? readSummaryHTML(h) : insightHTML(h) + recentListHTML(h)}
     <label class="l" for="plan">나만의 실천 계획 (If → Then)</label>
     <textarea id="plan" data-plan="${esc(h.id)}" placeholder="예) 저녁 식사를 마치면 → 책상에 앉아 타이머 30분 켜기">${esc(h.plan || '')}</textarea>
     <div class="hint">“언제/어떤 상황이면 → 무엇을 한다”처럼 구체적으로 적어 두면 실천이 쉬워져요.</div>
@@ -873,6 +950,8 @@ function dayHTML(h, date) {
       <input type="time" id="s-time" value="${date === todayStr() ? nowHM() : ''}">
       <div class="btnrow"><button class="btn danger" data-act="addSlip">못 지켰어요 기록</button></div>
       <div class="hint">못 지킨 날로 기록하면 그날은 ‘지킨 날’에서 빠져요. 나무가 줄어들지는 않아요.</div>`;
+  } else if (h.kind === 'items') {
+    b += itemDayBody(h, date);
   } else {
     const n = noteOf(h.id, date) || {};
     b += `<label class="l" for="d-text">한 일</label>
@@ -903,7 +982,7 @@ function formHTML(h) {
     <label class="l" for="f-group">분류</label>
     <select id="f-group"><option value="att" ${h.group==='att'?'selected':''}>마음가짐 (태도)</option><option value="growth" ${h.group==='growth'?'selected':''}>자기계발</option></select>
     <label class="l" for="f-kind">기록 방식</label>
-    <select id="f-kind"><option value="do" ${h.kind==='do'?'selected':''}>했어요 (하는 습관)</option><option value="avoid" ${h.kind==='avoid'?'selected':''}>지켰어요 (하지 않는 습관)</option></select>
+    <select id="f-kind"><option value="do" ${h.kind==='do'?'selected':''}>했어요 (하는 습관)</option><option value="avoid" ${h.kind==='avoid'?'selected':''}>지켰어요 (하지 않는 습관)</option><option value="items" ${h.kind==='items'?'selected':''}>읽은 것 목록 (책·논문 완독 기록)</option></select>
     <label class="l" for="f-weekly">목표 빈도</label>
     <select id="f-weekly">${[0,1,2,3,4,5,6].map(k => `<option value="${k}" ${(h.weekly || 0) === k ? 'selected' : ''}>${k ? `주 ${k}회 이상` : '매일'}</option>`).join('')}</select>
     <div class="hint">운동처럼 매일 하기 어려운 습관은 “주 N회 이상”으로 정하면, 목표를 채운 주를 연속으로 세어요. 한 주는 월~일이에요.</div>
@@ -976,9 +1055,9 @@ function showDay(id, date, focus) {
   const h = habit(id); if (!h) return;
   ui.mode = 'day'; ui.day = { id, date };
   setSheet(dayHTML(h, date));
-  if (focus) setTimeout(() => { const i = $(h.kind === 'avoid' ? 's-text' : 'd-text'); if (i) i.focus(); }, 60);
+  if (focus) setTimeout(() => { const i = $(h.kind === 'avoid' ? 's-text' : h.kind === 'items' ? 'i-title' : 'd-text'); if (i) i.focus(); }, 60);
 }
-function closeDay() { ui.day = null; if (ui.open) showDetail(ui.open); else closeSheet(); }
+function closeDay() { ui.day = null; ui.ie = null; if (ui.open) showDetail(ui.open); else closeSheet(); }
 
 /* ---------- 동작 ---------- */
 let toastTimer;
@@ -999,8 +1078,8 @@ function ask(msg, yes) {
 }
 
 // 반환값: 축하 토스트를 이미 띄웠으면 true
-function setDone(id, date, val) {
-  const before = stageIdx(countDays(id)), s0 = streaks(id).cur;
+function setDone(id, date, val, prog0) {
+  const h0 = habit(id), before = stageIdx(prog0 !== undefined ? prog0 : progress(id), goalOf(h0)), s0 = streaks(id).cur;
   S.log[id] = S.log[id] || {};
   if (val) {
     S.log[id][date] = 1;
@@ -1013,9 +1092,9 @@ function setDone(id, date, val) {
   save();
   if (!val) return false;
   const h = habit(id), msgs = [];
-  const after = stageIdx(countDays(id)), s1 = streaks(id).cur;
+  const after = stageIdx(progress(id), goalOf(h)), s1 = streaks(id).cur;
   const wkly = h.weekly > 0, ms = s1 > s0 && (wkly ? WEEK_MS : MILESTONES).includes(s1);
-  if (after > before) msgs.push(after === STAGES.length-1 ? `🎉 ${h.emoji} 500일 달성! 거목이 되었어요` : `🌱 ${h.emoji} 「${STAGES[after][1]}」 단계로 자랐어요!`);
+  if (after > before) msgs.push(after === STAGES.length-1 ? `🎉 ${h.emoji} ${goalOf(h)}${unitOf(h)} 달성! 거목이 되었어요` : `🌱 ${h.emoji} 「${STAGES[after][1]}」 단계로 자랐어요!`);
   if (wkly) {
     if (s1 > s0) msgs.push(ms ? `🔥 ${h.emoji} ${WS_MSG[s1]}` : `🎯 ${h.emoji} 이번 주 목표 달성! ${s1}주 연속`);
     else if (!msgs.length) { const wi = weekInfo(id, wStart(date)); msgs.push(wi.hit ? `💪 ${h.emoji} 목표를 넘겼어요! 이번 주 ${wi.done}번째` : `🏃 ${h.emoji} 이번 주 ${wi.done}/${wi.target}`); }
@@ -1052,7 +1131,36 @@ document.addEventListener('click', e => {
       break;
     }
     case 'slip': showDay(id, ui.date, true); break;
-    case 'editDay': showDay(id, el.dataset.date, false); break;
+    case 'editDay': ui.ie = null; showDay(id, el.dataset.date, false); break;
+    case 'addItem': ui.ie = null; showDay(id, el.dataset.date || ui.date, true); break;
+    case 'editItem': ui.ie = el.dataset.item; showDay(id, el.dataset.date, true); break;
+    case 'newItem': ui.ie = null; showDay(ui.day.id, ui.day.date, true); break;
+    case 'saveItem': {
+      const { id: hid, date } = ui.day, title = $('i-title').value.trim();
+      if (!title) { toast('제목을 적어 주세요'); break; }
+      const data = { type: $('i-type').value, title, author: $('i-author').value.trim(), note: $('i-note').value.trim() };
+      S.items[hid] = S.items[hid] || [];
+      const ex = ui.ie && S.items[hid].find(x => x.id === ui.ie);
+      let up = false;
+      if (ex) Object.assign(ex, data);
+      else {
+        const prog0 = progress(hid), wasDone = isDone(hid, date);
+        S.items[hid].push({ id: 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), date, ...data });
+        if (!wasDone) up = setDone(hid, date, true, prog0);
+      }
+      save(); ui.ie = null; render(); closeDay(); if (!up) toast(`${rtOf(data.type).em} 기록했어요`);
+      break;
+    }
+    case 'delItem': {
+      const { id: hid, date } = ui.day, iid = el.dataset.item;
+      ask('이 기록을 삭제할까요?', () => {
+        S.items[hid] = itemsOf(hid).filter(x => x.id !== iid);
+        if (!itemsOn(hid, date).length) setDone(hid, date, false);
+        save(); ui.ie = null; render(); closeDay(); toast('삭제했어요');
+      });
+      break;
+    }
+    case 'rfilter': ui.rf = id; render(); break;
     case 'closeDay': closeDay(); break;
     case 'useChip': { const t = $(el.dataset.target); if (t) { t.value = el.dataset.val; t.focus(); } break; }
     case 'saveDay': {
@@ -1133,13 +1241,14 @@ document.addEventListener('click', e => {
     case 'saveHabit': {
       const name = $('f-name').value.trim(); if (!name) { toast('습관 이름을 입력해 주세요'); break; }
       const data = { emoji: $('f-emoji').value.trim() || '🌱', name, group: $('f-group').value, kind: $('f-kind').value, weekly: +$('f-weekly').value, hint: $('f-hint').value.trim() };
+      if (data.kind === 'items' && !(id && habit(id).goal)) data.goal = 52;
       if (id) { Object.assign(habit(id), data); save(); render(); showDetail(id); }
       else { S.habits.push({ id: 'h' + Date.now().toString(36), plan: '', ...data }); save(); render(); closeSheet(); toast('새 나무를 심었어요 🌱'); }
       break;
     }
     case 'deleteHabit': {
       const h = habit(id);
-      if (h) ask(`「${h.name}」 나무와 기록을 모두 삭제할까요?`, () => { S.habits = S.habits.filter(x => x.id !== id); delete S.log[id]; delete S.notes[id]; delete S.slips[id]; delete S.rest[id]; save(); render(); closeSheet(); });
+      if (h) ask(`「${h.name}」 나무와 기록을 모두 삭제할까요?`, () => { S.habits = S.habits.filter(x => x.id !== id); delete S.log[id]; delete S.notes[id]; delete S.slips[id]; delete S.rest[id]; if (S.items) delete S.items[id]; save(); render(); closeSheet(); });
       break;
     }
     case 'askYes': { const f = pendingAsk; pendingAsk = null; $('ask').classList.remove('on'); if (f) f(); break; }
@@ -1168,6 +1277,7 @@ document.addEventListener('click', e => {
 document.addEventListener('change', e => {
   const t = e.target;
   if (t.dataset && t.dataset.plan) { const h = habit(t.dataset.plan); if (h) { h.plan = t.value.trim(); save(); toast('실천 계획을 저장했어요'); } }
+  if (t.dataset && t.dataset.rq !== undefined) { ui.rq = t.value.trim(); render(); }
   if (t.dataset && t.dataset.jf) { ui.jf = t.value; render(); }
   if (t.dataset && (t.dataset.jfrom || t.dataset.jto)) {
     if (t.dataset.jfrom) ui.jfrom = t.value; else ui.jto = t.value;
@@ -1211,6 +1321,9 @@ function mergeStates(a, b) {
     m[k] = {};
     new Set([...Object.keys(a[k] || {}), ...Object.keys(b[k] || {})]).forEach(id => { m[k][id] = { ...(b[k] || {})[id], ...(a[k] || {})[id] }; });
   });
+  m.items = {}; m.mig = { ...(b.mig || {}), ...(a.mig || {}) };
+  new Set([...Object.keys(a.items || {}), ...Object.keys(b.items || {})]).forEach(id => {
+    const mp = new Map(); [...((b.items || {})[id] || []), ...((a.items || {})[id] || [])].forEach(x => mp.set(x.id, x)); m.items[id] = [...mp.values()]; });
   delete m.demo; return m;
 }
 async function pullSync(manual) {
