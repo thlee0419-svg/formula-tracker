@@ -333,8 +333,8 @@ const hintOf = h => h.hint || (DEFAULTS.find(d => d.id === h.id) || {}).hint || 
 const itemsOf = id => (S.items && S.items[id]) || [];
 const itemsOn = (id, date) => itemsOf(id).filter(x => x.date === date);
 const goalOf = h => (h && h.goal) || GOAL;
-const unitOf = h => h && h.kind === 'items' ? '회' : '일';
-const progress = id => { const h = habit(id); return h && h.kind === 'items' ? itemsOf(id).length : countDays(id); };
+const unitOf = h => h && h.kind === 'items' ? '건' : '일';
+const progress = id => { const h = habit(id); return h && h.kind === 'items' ? itemsOf(id).filter(x => x.date.startsWith(todayStr().slice(0, 4))).length : countDays(id); };   // 읽기 나무는 해마다 새로 자라요
 const normKey = t => t.trim().replace(/\s+/g,' ').toLowerCase();
 
 function stageDefs(goal) { let prev = 0; return STAGES.map(([d, n], k) => { const t = k === 0 ? 0 : Math.max(prev + 1, Math.round(d * goal / GOAL)); prev = t; return [t, n]; }); }
@@ -491,7 +491,7 @@ function treeSVG(days, wilt, key, streak = 0, goal = GOAL) {
 
 /* ---------- 화면 ---------- */
 const ui = { tab: 'forest', date: todayStr(), open: null, mode: null, cal: todayStr().slice(0,7), formId: null, day: null,
-  ie: null, rf: 'all', rq: '', jf: 'all', jp: '30', jfrom: addDays(todayStr(), -29), jto: todayStr(), rm: todayStr().slice(0,7) };
+  ie: null, ry: todayStr().slice(0,4), rf: 'all', rq: '', jf: 'all', jp: '30', jfrom: addDays(todayStr(), -29), jto: todayStr(), rm: todayStr().slice(0,7) };
 const $ = id => document.getElementById(id);
 const TABS = [['forest','🌳 숲'],['journal','📒 일지'],['report','📊 리포트'],['reading','📖 읽기']];
 
@@ -579,7 +579,7 @@ function card(h, vd) {
       ${treeSVG(days, w, h.id, sk.unit === '주' ? st * 7 : st, goal)}
       <div class="hname">${esc(h.emoji)} ${esc(h.name)}</div>
     </button>
-    <div class="hmeta"><span><b>${days}</b> / ${goal}${unit}</span>${right}</div>
+    <div class="hmeta"><span>${h.kind === 'items' ? '올해 ' : ''}<b>${days}</b> / ${goal}${unit}</span>${right}</div>
     <div class="bar"><i style="width:${Math.min(days/goal*100,100)}%"></i></div>
     ${wkBlock}
     ${detail}
@@ -795,27 +795,46 @@ function readSummaryHTML(h) {
 function readingHTML() {
   const h = S.habits.find(x => x.kind === 'items');
   if (!h) return `<div class="empty-msg">읽은 것을 모아 볼 나무가 없어요.<br>숲 화면의 “＋ 새 나무 심기”에서 기록 방식을 “읽은 것 목록”으로 정해 주세요.</div>`;
-  const t = todayStr(), all = sortedItems(h), wi = weekInfo(h.id, wStart(t)), sk = weeklyStreak(h.id), c = readCounts(all);
-  const yr = all.filter(x => x.date.startsWith(t.slice(0, 4))).length, mo = all.filter(x => x.date.startsWith(t.slice(0, 7))).length;
-  const wk = all.filter(x => x.date >= wi.start && x.date <= wi.end);
+  const t = todayStr(), cy = t.slice(0, 4), all = sortedItems(h), goal = goalOf(h);
+  const years = [...new Set([cy, ...all.map(x => x.date.slice(0, 4))])].sort().reverse();
+  if (ui.ry !== 'all' && !years.includes(ui.ry)) ui.ry = cy;
+  const yr = ui.ry, inY = x => yr === 'all' || x.date.startsWith(yr), ys = all.filter(inY), c = readCounts(ys);
+  const wi = weekInfo(h.id, wStart(t)), sk = weeklyStreak(h.id), wk = all.filter(x => x.date >= wi.start && x.date <= wi.end);
   const msg = wi.target === 0 ? '이번 주는 쉬는 주예요 🌙' : wi.hit ? `🎉 이번 주 목표 달성! ${wk.map(x => `${rtOf(x.type).em} ${esc(x.title)}`).join(', ')}` : `아직 이번 주 기록이 없어요. 어린이 도서 또는 교육 논문 ${h.weekly}건을 읽어 보세요.`;
-  let list = all.filter(x => ui.rf === 'all' || x.type === ui.rf);
+  // 연도별 주간 목표 달성 주 수
+  const weeksOf = y => { let n = 0, hit = 0;
+    for (let s0 = wStart(`${y}-01-01`); s0 <= `${y}-12-31` && s0 <= t; s0 = addDays(s0, 7)) {
+      if (!addDays(s0, 3).startsWith(y)) continue;
+      const w = weekInfo(h.id, s0); if (w.target > 0 && (w.ended || w.hit)) { n++; if (w.hit) hit++; } }
+    return { n, hit }; };
+  const yw = yr === 'all' ? null : weeksOf(yr);
+  const mc = yr === 'all' ? null : Array.from({ length: 12 }, (_, i) => ys.filter(x => +x.date.slice(5, 7) === i + 1).length);
+  const mx = mc ? Math.max(1, ...mc) : 1;
+  let list = ys.filter(x => ui.rf === 'all' || x.type === ui.rf);
   if (ui.rq) { const q = ui.rq.toLowerCase(); list = list.filter(x => `${x.title} ${x.author || ''} ${x.note || ''}`.toLowerCase().includes(q)); }
   let body = '', cur = '';
   list.forEach(it => { const ym = it.date.slice(0, 7);
     if (ym !== cur) { cur = ym; const n = list.filter(x => x.date.startsWith(ym)).length; body += `<div class="mhead">${ym.slice(0, 4)}년 ${+ym.slice(5)}월 · ${n}건</div>`; }
     body += itemEntry(h, it, true); });
-  const filt = [['all', '전체 ' + all.length], ...READ_TYPES.map(k => [k, `${rtOf(k).em} ${k} ${c[k]}`])];
+  const filt = [['all', '전체 ' + ys.length], ...READ_TYPES.map(k => [k, `${rtOf(k).em} ${k} ${c[k]}`])];
+  const yrow = years.map(y => { const l = all.filter(x => x.date.startsWith(y)), cc = readCounts(l), w = weeksOf(y);
+    return `<div class="rank"><span><b>${y}년</b> · 도서 ${cc['어린이 도서']} · 논문 ${cc['교육 논문']}</span><span>${l.length}건 · ${w.hit}/${w.n}주</span></div>`; }).join('');
   return `<div class="card"><div class="rcard-title">📖 이번 주 목표 · 어린이 도서 또는 교육 논문 ${h.weekly}건</div>
       <div class="bigrate"><b>${wi.done}/${wi.target || h.weekly}</b><span class="hint">${sk.cur ? `🔥 ${sk.cur}주 연속 달성 중` : '연속 기록 시작 전'} · 최장 ${sk.best}주</span></div>
       <div class="hint" style="margin:8px 0 0">${msg}</div>
       <div class="btnrow"><button class="btn primary" data-act="addItem" data-id="${esc(h.id)}" data-date="${t}">＋ 읽은 것 기록하기</button></div></div>
-    <div class="stats"><div class="stat"><b>${c['어린이 도서']}권</b><span>어린이 도서</span></div><div class="stat"><b>${c['교육 논문']}편</b><span>교육 논문</span></div><div class="stat"><b>${yr}건</b><span>올해 · 이번 달 ${mo}</span></div></div>
-    ${weeklyChart(h)}
-    <h2>📚 전체 기록</h2>
+    <div class="range">${years.map(y => `<button class="${yr === y ? 'on' : ''}" data-act="ryear" data-id="${y}">${y}년</button>`).join('')}<button class="${yr === 'all' ? 'on' : ''}" data-act="ryear" data-id="all">전체</button></div>
+    <div class="card"><div class="rcard-title">📊 ${yr === 'all' ? '전체 통계' : `${yr}년 통계`}</div>
+      <div class="bigrate"><b>${ys.length}건</b><span class="hint">${yr === 'all' ? `${years.length}년간 읽은 기록` : `연간 목표 ${goal}건 중 ${Math.min(Math.round(ys.length / goal * 100), 999)}%`}</span></div>
+      ${yr === 'all' ? '' : `<div class="bar" style="margin:10px 0 4px"><i style="width:${Math.min(ys.length / goal * 100, 100)}%"></i></div>`}
+      <div class="stats"><div class="stat"><b>${c['어린이 도서']}권</b><span>어린이 도서</span></div><div class="stat"><b>${c['교육 논문']}편</b><span>교육 논문</span></div><div class="stat"><b>${yw ? `${yw.hit}/${yw.n}주` : `${all.length}건`}</b><span>${yw ? '주간 목표 달성' : '누적'}</span></div></div>
+      ${mc ? `<h4 style="font-size:14px;margin:6px 0;color:var(--text2)">월별 읽은 수</h4><div class="minibars">${mc.map((n, i) => `<div><b>${n || ''}</b><i class="g" style="height:${Math.max(n / mx * 70, 2)}%"></i>${i + 1}월</div>`).join('')}</div>` : ''}
+      <div class="hint">숲의 나무는 해마다 새로 자라요(올해 ${goal}건이 목표). 지난해 기록은 여기서 연도별로 계속 볼 수 있어요.</div></div>
+    ${years.length > 1 ? `<div class="card"><div class="rcard-title">🗓 연도별 비교</div>${yrow}</div>` : ''}
+    <h2>📚 ${yr === 'all' ? '전체' : `${yr}년`} 기록</h2>
     <div class="range">${filt.map(([k, l]) => `<button class="${ui.rf === k ? 'on' : ''}" data-act="rfilter" data-id="${esc(k)}">${esc(l)}</button>`).join('')}</div>
     <div class="rtools"><input type="text" data-rq="1" value="${esc(ui.rq)}" placeholder="제목·지은이·메모 검색" aria-label="검색"></div>
-    ${list.length ? body : `<div class="empty-msg">${all.length ? '조건에 맞는 기록이 없어요.' : '아직 읽은 기록이 없어요.<br>첫 번째 책이나 논문을 기록해 보세요.'}</div>`}`;
+    ${list.length ? body : `<div class="empty-msg">${ys.length ? '조건에 맞는 기록이 없어요.' : '이 기간에는 읽은 기록이 없어요.'}</div>`}`;
 }
 function itemDayBody(h, date) {
   const its = itemsOn(h.id, date), ed = its.find(x => x.id === ui.ie) || null, v = ed || { type: READ_TYPES[0], title: '', author: '', note: '' };
@@ -913,7 +932,7 @@ function detailHTML(h) {
   return `
     <div class="sheet-head"><h3>${esc(h.emoji)} ${esc(h.name)}</h3><button class="icon-btn" data-act="close" aria-label="닫기">✕</button></div>
     <div style="max-width:210px;margin:0 auto">${treeSVG(days, w, h.id, st.unit === '주' ? st.cur * 7 : st.cur, goal)}</div>
-    <div class="stage"><div class="nm">${STAGES[si][1]} · ${days} / ${goal}${unit}</div>
+    <div class="stage"><div class="nm">${STAGES[si][1]} · ${h.kind === 'items' ? '올해 ' : ''}${days} / ${goal}${unit}</div>
       <div class="sub">${sub}${w > 0 ? ' · 물이 필요해요 💧' : ''}</div></div>
     <div class="bar"><i style="width:${Math.min(days/goal*100,100)}%"></i></div>
     <div class="stats">
@@ -1160,6 +1179,7 @@ document.addEventListener('click', e => {
       });
       break;
     }
+    case 'ryear': ui.ry = id; render(); break;
     case 'rfilter': ui.rf = id; render(); break;
     case 'closeDay': closeDay(); break;
     case 'useChip': { const t = $(el.dataset.target); if (t) { t.value = el.dataset.val; t.focus(); } break; }
