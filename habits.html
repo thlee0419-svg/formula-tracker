@@ -239,7 +239,7 @@
     <div id="forest"></div>
     <button class="add" data-act="newHabit">＋ 새 나무 심기</button>
     <button class="add" style="margin-top:.6rem" data-act="restPlan" data-id="">🌙 쉬어가기 설정 (여행·아픈 날)</button>
-    <p class="note">하루를 빠뜨려도 나무는 줄어들지 않아요.<br>500일 동안 한 그루씩, 천천히 키워 가요.</p>
+    <p class="note">하루를 빠뜨려도 나무는 줄어들지 않아요.<br>365일 동안 한 그루씩, 천천히 키워 가요.</p>
   </div>
   <div id="viewJournal" hidden></div>
   <div id="viewReport" hidden></div>
@@ -257,13 +257,13 @@
 const KEY = 'habit-trees-v1';
 const LS_URL = 'habit-trees-sync-url', LS_BASE = 'habit-trees-sync-base', LS_DIRTY = 'habit-trees-dirty', LS_BACKUP = 'habit-trees-v1-backup';
 let SYNC_URL = '';
-const GOAL = 500;
+const GOAL = 365;
 const GROUPS = { att: '🧘 마음가짐 (태도)', growth: '🌱 자기계발' };
-const MILESTONES = [3,7,14,21,30,50,66,100,150,200,300,365,500];
+const MILESTONES = [3,7,14,21,30,50,66,100,150,200,300,365];
 const WEEK_MS = [2,4,8,12,26,52];
 const WS_MSG = {2:'2주 연속 달성! 좋은 리듬이에요',4:'4주 연속! 한 달 내내 목표를 지켰어요',8:'8주 연속! 이제 생활 패턴이 됐어요',12:'12주 연속! 석 달을 꾸준히 해냈어요',26:'26주 연속! 반년을 해냈어요',52:'52주 연속! 1년 내내 목표를 지켰어요'};
-const MS_MSG = {3:'3일 연속! 좋은 출발이에요',7:'일주일 연속! 불씨가 붙었어요',14:'2주 연속! 리듬이 잡히고 있어요',21:'21일 연속! 습관의 싹이 보여요',30:'한 달 연속! 정말 대단해요',50:'50일 연속! 반환점이 보여요',66:'66일 연속! 습관이 자리 잡기 시작한다고 자주 말하는 시점이에요',100:'백일 연속! 흔들리지 않는 힘이에요',150:'150일 연속! 이제 생활의 일부예요',200:'200일 연속! 놀라운 꾸준함이에요',300:'300일 연속! 거의 다 왔어요',365:'1년 연속! 한 해를 통째로 해냈어요',500:'500일 연속! 습관이 몸에 배었어요'};
-const STAGES = [[0,'씨앗'],[1,'새싹'],[7,'어린 싹'],[30,'묘목'],[100,'젊은 나무'],[250,'든든한 나무'],[500,'거목']];
+const MS_MSG = {3:'3일 연속! 좋은 출발이에요',7:'일주일 연속! 불씨가 붙었어요',14:'2주 연속! 리듬이 잡히고 있어요',21:'21일 연속! 습관의 싹이 보여요',30:'한 달 연속! 정말 대단해요',50:'50일 연속! 반환점이 보여요',66:'66일 연속! 습관이 자리 잡기 시작한다고 자주 말하는 시점이에요',100:'백일 연속! 흔들리지 않는 힘이에요',150:'150일 연속! 이제 생활의 일부예요',200:'200일 연속! 놀라운 꾸준함이에요',300:'300일 연속! 거의 다 왔어요',365:'1년 연속! 한 해를 통째로 해냈어요'};
+const STAGES = [[0,'씨앗'],[1,'새싹'],[7,'어린 싹'],[30,'묘목'],[100,'젊은 나무'],[200,'든든한 나무'],[365,'거목']];
 
 const READ_TYPES = ['어린이 도서','교육 논문'];
 const RT = { '어린이 도서': { em:'📕', u:'권' }, '교육 논문': { em:'📄', u:'편' } };
@@ -438,7 +438,7 @@ function treeSVG(days, wilt, key, streak = 0, goal = GOAL) {
     if (t >= 3) aura += `<text x="38" y="60" font-size="12">✦</text><text x="158" y="78" font-size="10">✦</text><text x="150" y="40" font-size="13">✨</text>`;
     if (t >= 4) aura += `<circle cx="100" cy="105" r="88" fill="none" stroke="#ffd25a" stroke-opacity=".5" stroke-width="1.5" stroke-dasharray="3 5"/>`;
   }
-  const maxD = eq < 7 ? 1 : eq < 30 ? 2 : eq < 100 ? 3 : eq < 250 ? 4 : 5;
+  const maxD = eq < 7 ? 1 : eq < 30 ? 2 : eq < 100 ? 3 : eq < 200 ? 4 : 5;
   const L0 = 10 + 40 * Math.sqrt(p);
   const w0 = 2 + 7 * Math.sqrt(p);
   const droop = wilt * 9;
