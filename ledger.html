@@ -128,6 +128,13 @@
   .btnrow { display:flex; gap:8px; margin-top:.9rem; }
   .btnrow .btn { flex:1; }
 
+  .rec-badge.once { background:var(--amber-bg); color:var(--amber); }
+  .yrow { display:flex; justify-content:space-between; align-items:center; gap:10px; padding:9px 0; border-bottom:1px solid var(--border); }
+  .yrow:last-child { border-bottom:none; }
+  .yrow .mid small { white-space:normal; }
+  .ydiff { font-weight:700; font-size:14px; text-align:right; white-space:nowrap; color:var(--text3); }
+  .ydiff.in { color:var(--in); } .ydiff.out { color:var(--out); }
+  .yhead { display:flex; justify-content:space-between; align-items:center; margin:14px 0 2px; font-size:14px; }
   .cseg button { font-size:13px; padding:8px 0; }
   .csort { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:.5rem; font-size:13px; }
   .csort select { border:1px solid var(--border); background:var(--surface); border-radius:10px; padding:6px 8px; font-size:14px; }
@@ -267,12 +274,13 @@ const payName = id => { const p = payById(id); return p ? p.name : '(삭제된 �
 const monthTx = ym => live(S.tx).filter(t => monthOf(t.date) === ym);
 
 function sums(ym) {
-  const r = { in: 0, out: 0, cat: {}, tag: {}, pay: {} };
+  const r = { in: 0, out: 0, once: 0, cat: {}, tag: {}, pay: {} };
   monthTx(ym).forEach(t => {
     if (t.type === 'in' || t.type === 'out') r[t.type] += t.amount;
     if (t.type === 'out') {
       r.cat[t.cat] = (r.cat[t.cat] || 0) + t.amount;
       r.pay[t.pay] = (r.pay[t.pay] || 0) + t.amount;
+      if (t.once) r.once += t.amount;
       t.tags.forEach(g => { r.tag[g] = (r.tag[g] || 0) + t.amount; });
     }
   });
@@ -374,7 +382,7 @@ function genRecurring() {
 }
 
 /* ---------- 화면 상태 ---------- */
-const ui = { cf: 'all', cso: 'prio', cd: null, cs: 'date', cx: {}, ex: { out: {}, in: {} }, tab: 'home', ym: monthOf(todayStr()), q: '', ft: '', fc: '', fp: '', fg: '', fopen: false, st: 'out', f: null };
+const ui = { fo: '', yo: false, cf: 'all', cso: 'prio', cd: null, cs: 'date', cx: {}, ex: { out: {}, in: {} }, tab: 'home', ym: monthOf(todayStr()), q: '', ft: '', fc: '', fp: '', fg: '', fopen: false, st: 'out', f: null };
 
 function render() {
   $('nav').innerHTML = [['home', '📒', '내역'], ['stats', '📊', '통계'], ['budget', '🎯', '예산'], ['cart', '🛒', '장바구니'], ['manage', '⚙️', '관리']]
@@ -394,14 +402,15 @@ function render() {
 function homeHTML() {
   const s = sums(ui.ym), al = budgetAlerts(ui.ym);
   const tags = allTags();
-  return `<div class="card"><div class="sum"><div class="in"><small>수입</small><b>${won(s.in)}</b></div><div class="out"><small>지출</small><b>${won(s.out)}</b></div><div><small>잔액</small><b>${s.in - s.out < 0 ? '-' : ''}${won(Math.abs(s.in - s.out))}</b></div></div></div>
+  return `<div class="card"><div class="sum"><div class="in"><small>수입</small><b>${won(s.in)}</b></div><div class="out"><small>지출</small><b>${won(s.out)}</b></div><div><small>잔액</small><b>${s.in - s.out < 0 ? '-' : ''}${won(Math.abs(s.in - s.out))}</b></div></div>${s.once ? `<div class="hint" style="text-align:center;margin-top:10px">지출 중 일회성 ${won(s.once)} · 제외하면 ${won(s.out - s.once)}</div>` : ''}</div>
   ${al.map(a => `<div class="alert ${a.st}">${a.st === 'over' ? '🚨' : '⚠️'} ${esc(a.msg)}</div>`).join('')}
-  <div class="filters"><input type="search" id="q" placeholder="메모·카테고리·태그 검색" value="${esc(ui.q)}"><button class="tgl ${ui.fopen || ui.ft || ui.fc || ui.fp || ui.fg ? 'on' : ''}" data-act="ftoggle">필터</button></div>
+  <div class="filters"><input type="search" id="q" placeholder="메모·카테고리·태그 검색" value="${esc(ui.q)}"><button class="tgl ${ui.fopen || ui.ft || ui.fc || ui.fp || ui.fg || ui.fo ? 'on' : ''}" data-act="ftoggle">필터</button></div>
   <div class="fsel ${ui.fopen ? 'show' : ''}">
     <select data-filter="ft"><option value="">수입+지출</option><option value="out" ${ui.ft === 'out' ? 'selected' : ''}>지출만</option><option value="in" ${ui.ft === 'in' ? 'selected' : ''}>수입만</option><option value="xfer" ${ui.ft === 'xfer' ? 'selected' : ''}>이체만</option></select>
     <select data-filter="fc"><option value="">모든 카테고리</option>${live(S.cats).map(c => `<option value="${c.id}" ${ui.fc === c.id ? 'selected' : ''}>${c.type === 'in' ? '[수입] ' : ''}${esc(c.emoji + ' ' + c.name)}</option>`).join('')}</select>
     <select data-filter="fp"><option value="">모든 결제수단</option>${live(S.pays).map(p => `<option value="${p.id}" ${ui.fp === p.id ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
     <select data-filter="fg"><option value="">모든 태그</option>${tags.map(g => `<option value="${esc(g)}" ${ui.fg === g ? 'selected' : ''}>#${esc(g)}</option>`).join('')}</select>
+    <select data-filter="fo"><option value="">일회성 전체</option><option value="only" ${ui.fo === 'only' ? 'selected' : ''}>일회성만</option><option value="no" ${ui.fo === 'no' ? 'selected' : ''}>일회성 제외</option></select>
   </div>
   <div id="list"></div>`;
 }
@@ -413,10 +422,12 @@ function renderList() {
     if (ui.fc && t.cat !== ui.fc) return false;
     if (ui.fp && t.pay !== ui.fp) return false;
     if (ui.fg && !t.tags.includes(ui.fg)) return false;
+    if (ui.fo === 'only' && !t.once) return false;
+    if (ui.fo === 'no' && t.once) return false;
     if (q && !(`${t.memo} ${t.type === 'xfer' ? '이체 ' + payName(t.to) : catName(t.cat)} ${payName(t.pay)} ${t.tags.join(' ')}`.toLowerCase().includes(q))) return false;
     return true;
   }).sort((a, b) => b.date.localeCompare(a.date) || (b.u || 0) - (a.u || 0));
-  const filtered = q || ui.ft || ui.fc || ui.fp || ui.fg;
+  const filtered = q || ui.ft || ui.fc || ui.fp || ui.fg || ui.fo;
   let h = '';
   if (filtered) { const o = items.filter(t => t.type === 'out').reduce((x, t) => x + t.amount, 0), i = items.filter(t => t.type === 'in').reduce((x, t) => x + t.amount, 0); h += `<div class="resinfo">${items.length}건 · 수입 ${won(i)} · 지출 ${won(o)}</div>`; }
   if (!items.length) h += `<div class="empty">${filtered ? '조건에 맞는 내역이 없어요' : '이 달에는 아직 내역이 없어요.<br>오른쪽 아래 ＋ 버튼으로 추가해 보세요'}</div>`;
@@ -427,7 +438,7 @@ function renderList() {
     h += `<div class="day"><span>${dt.getMonth() + 1}월 ${dt.getDate()}일 (${DOW[dt.getDay()]})</span><span>${net < 0 ? '-' : net > 0 ? '+' : ''}${won(Math.abs(net))}</span></div><div class="group">`;
     arr.forEach(t => {
       h += `<button class="row" data-act="edit" data-id="${t.id}"><span class="ico" style="background:${t.type === 'xfer' ? '#6b7280' : catColor(t.cat)}22">${t.type === 'xfer' ? '🔁' : esc(catIcon(t.cat))}</span>
-      <span class="mid"><b>${esc(t.memo || (t.type === 'xfer' ? '이체' : catName(t.cat)))}${t.rid ? '<span class="rec-badge">반복</span>' : ''}</b><small>${t.type === 'xfer' ? esc(payName(t.pay)) + ' → ' + esc(payName(t.to)) : esc(catName(t.cat)) + ' · ' + esc(payName(t.pay))}${t.tags.length ? ' · ' + t.tags.map(g => '#' + esc(g)).join(' ') : ''}</small></span>
+      <span class="mid"><b>${esc(t.memo || (t.type === 'xfer' ? '이체' : catName(t.cat)))}${t.rid ? '<span class="rec-badge">반복</span>' : ''}${t.once ? '<span class="rec-badge once">일회성</span>' : ''}</b><small>${t.type === 'xfer' ? esc(payName(t.pay)) + ' → ' + esc(payName(t.to)) : esc(catName(t.cat)) + ' · ' + esc(payName(t.pay))}${t.tags.length ? ' · ' + t.tags.map(g => '#' + esc(g)).join(' ') : ''}</small></span>
       <span class="amt ${t.type}">${t.type === 'xfer' ? '' : t.type === 'in' ? '+' : '-'}${won(t.amount)}</span></button>`;
     });
     h += '</div>';
@@ -470,6 +481,7 @@ function statsHTML() {
   return `<div class="seg"><button data-act="st" data-k="out" class="${type === 'out' ? 'on' : ''}">지출</button><button data-act="st" data-k="in" class="${type === 'in' ? 'on' : ''}">수입</button></div>
   <div class="card"><h2>카테고리별 ${type === 'out' ? '지출' : '수입'}</h2>${donut}</div>
   <div class="card trend"><h2>최근 6개월 추이</h2><svg viewBox="0 0 300 126">${bars}</svg><div class="key"><span><i style="background:var(--in)"></i>수입</span><span><i style="background:var(--out)"></i>지출</span></div></div>
+  ${yoyHTML()}
   <div class="card"><h2>결제수단별 (이번 달 지출 · 현재 잔액)</h2>${payRows.map(r => `<div class="lg"><span class="n">${esc(payIcon(r.p) + ' ' + r.p.name)}${r.p.kind === 'card' ? ' <span class="rec-badge">카드</span>' : ''}</span><span class="v">${won(r.spent)}</span><span class="v">${r.bal == null ? '-' : payFmt(r.p, r.bal)}</span></div>`).join('')}</div>
   ${tagRows.length ? `<div class="card"><h2>태그별 지출</h2>${tagRows.map(r => `<div class="lg"><span class="n">#${esc(r.g)}</span><span class="v">${won(r.v)}</span></div>`).join('')}</div>` : ''}`;
 }
@@ -483,7 +495,7 @@ function catPanelHTML() {
   const inc = items.filter(t => !ui.cx[t.id]), sel = inc.reduce((x, t) => x + t.amount, 0), partial = inc.length !== items.length;
   const rowHTML = (t, withDate) => {
     const dt = new Date(t.date + 'T00:00:00'), off = !!ui.cx[t.id];
-    return `<button class="row ${off ? 'off' : ''}" data-act="cdtoggle" data-id="${t.id}"><span class="chk">${off ? '' : '✓'}</span><span class="mid"><b>${esc(t.memo || catName(t.cat))}${t.rid ? '<span class="rec-badge">반복</span>' : ''}</b><small>${withDate ? `${dt.getMonth() + 1}월 ${dt.getDate()}일 (${DOW[dt.getDay()]}) · ` : ''}${esc(payName(t.pay))}${t.tags.length ? ' · ' + t.tags.map(g => '#' + esc(g)).join(' ') : ''}</small></span><span class="amt ${type}">${sign}${won(t.amount)}</span></button>`;
+    return `<button class="row ${off ? 'off' : ''}" data-act="cdtoggle" data-id="${t.id}"><span class="chk">${off ? '' : '✓'}</span><span class="mid"><b>${esc(t.memo || catName(t.cat))}${t.rid ? '<span class="rec-badge">반복</span>' : ''}${t.once ? '<span class="rec-badge once">일회성</span>' : ''}</b><small>${withDate ? `${dt.getMonth() + 1}월 ${dt.getDate()}일 (${DOW[dt.getDay()]}) · ` : ''}${esc(payName(t.pay))}${t.tags.length ? ' · ' + t.tags.map(g => '#' + esc(g)).join(' ') : ''}</small></span><span class="amt ${type}">${sign}${won(t.amount)}</span></button>`;
   };
   let list;
   if (ui.cs === 'amount') list = `<div class="group">${items.slice().sort((a, b) => b.amount - a.amount || b.date.localeCompare(a.date)).map(t => rowHTML(t, true)).join('')}</div>`;
@@ -514,6 +526,32 @@ function budgetHTML() {
   return `<div class="card"><h2>월 예산 (매달 같은 금액)</h2>${row('total', '💳 전체 예산', s.out)}</div>
   <div class="card"><h2>카테고리별 예산</h2>${catsOf('out').map(c => row(c.id, esc(c.emoji + ' ' + c.name), s.cat[c.id] || 0)).join('')}<div class="hint">금액을 입력하면 저장돼요. 80%에 가까워지면 알려 드리고, 넘으면 빨간색으로 표시해요.</div></div>
   ${ptCardHTML()}`;
+}
+
+/* ---------- 전년 동월 대비 ---------- */
+function yoyHTML() {
+  const cur = ui.ym, prev = addMonth(cur, -12), type = ui.st, word = type === 'out' ? '지출' : '수입';
+  const lab = ym => `${ym.slice(0, 4)}년 ${+ym.slice(5)}월`, yy = ym => ym.slice(2, 4) + '년';
+  const agg = ym => {
+    const r = { in: 0, out: 0, once: 0, cat: {} };
+    monthTx(ym).forEach(t => {
+      if (t.type === 'in' || t.type === 'out') r[t.type] += t.amount;
+      if (t.type === 'out' && t.once) r.once += t.amount;
+      if (t.type === type && !(type === 'out' && ui.yo && t.once)) r.cat[t.cat] = (r.cat[t.cat] || 0) + t.amount;
+    });
+    return r;
+  };
+  const a = agg(cur), b = agg(prev), hasPrev = monthTx(prev).some(t => t.type === 'in' || t.type === 'out');
+  const tone = (d, kind) => d === 0 ? '' : ((kind === 'out' ? d < 0 : d > 0) ? 'in' : 'out');   // 지출은 줄면 좋고(파랑) 수입은 늘면 좋음
+  const diffTxt = (d, base) => d === 0 ? '변화 없음' : `${d > 0 ? '+' : '-'}${won(Math.abs(d))}${base ? ` (${d > 0 ? '+' : '-'}${Math.abs(d / base * 100).toFixed(0)}%)` : ''}`;
+  const row = (label, cv, pv, kind) => { const d = cv - pv; return `<div class="yrow"><div class="mid"><b>${label}</b><small>${yy(prev)} ${won(pv)} → ${yy(cur)} ${won(cv)}</small></div><div class="ydiff ${tone(d, kind)}">${diffTxt(d, pv)}</div></div>`; };
+  const ids = [...new Set([...Object.keys(a.cat), ...Object.keys(b.cat)])].sort((x, y) => Math.abs((b.cat[y] || 0) - (a.cat[y] || 0)) - Math.abs((b.cat[x] || 0) - (a.cat[x] || 0)) || (a.cat[y] || 0) - (a.cat[x] || 0));
+  return `<div class="card"><h2>전년 동월 대비</h2><div class="muted" style="margin:-4px 0 6px">${lab(prev)} → ${lab(cur)}</div>
+    ${hasPrev ? '' : `<div class="hint" style="margin:0 0 6px">${lab(prev)} 기록이 없어요. 지난해 내역을 날짜를 지정해서 추가하면 비교돼요.</div>`}
+    ${row('수입', a.in, b.in, 'in')}${row('지출', a.out, b.out, 'out')}
+    ${a.once || b.once ? row('지출 (일회성 제외)', a.out - a.once, b.out - b.once, 'out') + row('일회성 비용', a.once, b.once, 'out') : ''}
+    <div class="yhead"><b>카테고리별 ${word}${type === 'out' && ui.yo ? ' (일회성 제외)' : ''}</b>${type === 'out' ? `<button class="chip sm ${ui.yo ? 'on' : ''}" data-act="yoToggle">${ui.yo ? '✓ ' : ''}일회성 제외</button>` : ''}</div>
+    ${ids.length ? ids.map(id => row(esc(catIcon(id) + ' ' + catName(id)), a.cat[id] || 0, b.cat[id] || 0, type)).join('') : '<div class="empty" style="padding:.8rem 0">비교할 내역이 없어요</div>'}</div>`;
 }
 
 /* ---------- 장바구니 (사고 싶거나 필요한 물건 목록) ---------- */
@@ -617,7 +655,7 @@ function toast(msg) { const t = $('toast'); t.textContent = msg; t.classList.add
 
 function newDraft(mode, t) {
   const first = type => (catsOf(type)[0] || {}).id || '';
-  const d = t ? { ...t, tags: t.tags.slice() } : { type: 'out', amount: 0, date: ui.ym === monthOf(todayStr()) ? todayStr() : ui.ym + '-01', day: new Date().getDate(), cat: first('out'), pay: (live(S.pays)[0] || {}).id || '', to: '', memo: '', tags: [] };
+  const d = t ? { ...t, tags: t.tags.slice() } : { type: 'out', amount: 0, date: ui.ym === monthOf(todayStr()) ? todayStr() : ui.ym + '-01', day: new Date().getDate(), cat: first('out'), pay: (live(S.pays)[0] || {}).id || '', to: '', memo: '', tags: [], once: 0 };
   d.mode = mode; return d;
 }
 function syncForm() {
@@ -645,6 +683,7 @@ function txFormHTML() {
   <label class="l" for="f-pay">${isX ? '보내는 계좌' : '결제수단'}</label><select class="inp" id="f-pay">${payOpts(f.pay)}</select>
   ${isX ? `<label class="l" for="f-to">받는 계좌</label><select class="inp" id="f-to">${payOpts(f.to)}</select><div class="hint">이체는 수입·지출 합계에 포함되지 않고, 두 계좌의 잔고만 바뀌어요. 카드는 잔고가 없으므로 카드로 보내면(카드값 납부) 보내는 계좌 잔고만 줄어요.</div>` : ''}
   <label class="l" for="f-memo">메모</label><input class="inp" id="f-memo" type="text" maxlength="60" placeholder="${isX ? '예: 카드값 납부, 생활비 이체' : '예: 점심, 마트'}" value="${esc(f.memo)}">
+  ${f.type === 'out' && !isRec ? `<button class="chip ${f.once ? 'on' : ''}" style="margin-top:12px" data-act="fonce">${f.once ? '✓ ' : ''}일회성 비용 (정기적이지 않은 지출)</button><div class="hint">이사, 경조사, 가전 구매처럼 한 번만 쓴 큰 돈이에요. 전년 동월 비교에서 따로 빼고 볼 수 있어요.</div>` : ''}
   ${isX ? '' : `<label class="l" for="f-tags">태그</label><input class="inp" id="f-tags" type="text" placeholder="예: 여행 회식 (띄어쓰기로 구분)" value="${esc(f.tags.join(' '))}">`}
   ${pop.length && !isX ?`<div class="chips" style="margin-top:6px">${pop.map(g => `<button class="chip sm" data-act="tagadd" data-g="${esc(g)}">#${esc(g)}</button>`).join('')}</div>` : ''}
   ${isRec ? '<div class="hint">등록한 날짜가 되면 자동으로 내역에 기록돼요. 이미 기록된 내역은 바뀌지 않아요.</div>' : ''}
@@ -670,7 +709,7 @@ function saveForm() {
   }
   let t = f.id && S.tx.find(x => x.id === f.id), isNew = !t;
   if (!t) { t = { id: uid() }; S.tx.push(t); }
-  Object.assign(t, { type: f.type, amount: f.amount, date: f.date, cat: isX ? '' : f.cat, pay: f.pay, to: isX ? f.to : '', memo: f.memo, tags: isX ? [] : f.tags }); touch(t);
+  Object.assign(t, { type: f.type, amount: f.amount, date: f.date, cat: isX ? '' : f.cat, pay: f.pay, to: isX ? f.to : '', memo: f.memo, tags: isX ? [] : f.tags, once: f.type === 'out' && f.once ? 1 : 0 }); touch(t);
   save(); ui.ym = monthOf(t.date); closeSheet(); render();
   const note = isNew ? budgetNote(t) : ''; toast(note || '저장했어요');
 }
@@ -773,6 +812,8 @@ document.addEventListener('click', e => {
     case 'catall': ui.ex[ui.st] = {}; render(); break;
     case 'catnone': { const ex = {}; monthTx(ui.ym).filter(t => t.type === ui.st).forEach(t => { ex[t.cat] = 1; }); ui.ex[ui.st] = ex; render(); break; }
     case 'ftoggle': ui.fopen = !ui.fopen; render(); break;
+    case 'fonce': syncForm(); f.once = f.once ? 0 : 1; setSheet(txFormHTML()); break;
+    case 'yoToggle': ui.yo = !ui.yo; render(); break;
     case 'add': if (ui.tab === 'cart') openCartForm(); else openTxForm(); break;
     case 'edit': openTxForm(S.tx.find(t => t.id === d.id)); break;
     case 'ftype': syncForm(); f.type = d.k; f.cat = (catsOf(d.k)[0] || {}).id || '';
