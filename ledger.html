@@ -134,6 +134,7 @@
   .yrow .mid small { white-space:normal; }
   .ydiff { font-weight:700; font-size:14px; text-align:right; white-space:nowrap; color:var(--text3); }
   .ydiff.in { color:var(--in); } .ydiff.out { color:var(--out); }
+  .oncebar { display:flex; align-items:center; gap:10px; margin-bottom:.7rem; font-size:13px; }
   .yhead { display:flex; justify-content:space-between; align-items:center; margin:14px 0 2px; font-size:14px; }
   .cseg button { font-size:13px; padding:8px 0; }
   .csort { display:flex; align-items:center; justify-content:flex-end; gap:8px; margin-bottom:.5rem; font-size:13px; }
@@ -273,9 +274,10 @@ const catColor = id => { const c = catById(id); return c ? PALETTE[c.color % PAL
 const payName = id => { const p = payById(id); return p ? p.name : '(삭제된 결제수단)'; };
 const monthTx = ym => live(S.tx).filter(t => monthOf(t.date) === ym);
 
-function sums(ym) {
+function sums(ym, exOnce) {
   const r = { in: 0, out: 0, once: 0, cat: {}, tag: {}, pay: {} };
   monthTx(ym).forEach(t => {
+    if (exOnce && t.once) return;   // 일회성 지출 제외 옵션
     if (t.type === 'in' || t.type === 'out') r[t.type] += t.amount;
     if (t.type === 'out') {
       r.cat[t.cat] = (r.cat[t.cat] || 0) + t.amount;
@@ -448,9 +450,9 @@ function renderList() {
 
 /* ---------- 통계 ---------- */
 function statsHTML() {
-  const s = sums(ui.ym), type = ui.st;
+  const s = sums(ui.ym, ui.yo), type = ui.st;
   const data = {}, ex = ui.ex[type];   // ex: 합계에서 뺀 카테고리(기본값은 전부 포함)
-  monthTx(ui.ym).filter(t => t.type === type).forEach(t => { data[t.cat] = (data[t.cat] || 0) + t.amount; });
+  monthTx(ui.ym).filter(t => t.type === type && !(ui.yo && t.once)).forEach(t => { data[t.cat] = (data[t.cat] || 0) + t.amount; });
   const rows = Object.keys(data).map(id => ({ id, v: data[id] })).sort((a, b) => b.v - a.v);
   const all = rows.reduce((x, r) => x + r.v, 0), inc = rows.filter(r => !ex[r.id]), total = inc.reduce((x, r) => x + r.v, 0), partial = inc.length !== rows.length;
   let donut = '';
@@ -458,7 +460,7 @@ function statsHTML() {
     const R = 40, C = 2 * Math.PI * R; let off = 0, seg = '';
     if (total > 0) inc.forEach(r => { const len = r.v / total * C; seg += `<circle cx="60" cy="60" r="${R}" fill="none" stroke="${catColor(r.id)}" stroke-width="22" stroke-dasharray="${len} ${C - len}" stroke-dashoffset="${-off}" transform="rotate(-90 60 60)"/>`; off += len; });
     else seg = `<circle cx="60" cy="60" r="${R}" fill="none" stroke="var(--muted-bg)" stroke-width="22"/>`;
-    donut = `<div class="donutwrap"><svg viewBox="0 0 120 120">${seg}<text x="60" y="57" text-anchor="middle" font-size="7" fill="var(--text3)">${partial ? '선택 합계' : type === 'out' ? '총 지출' : '총 수입'}</text><text x="60" y="68" text-anchor="middle" font-size="9" font-weight="700" fill="var(--text)">${total.toLocaleString('ko-KR')}</text></svg>
+    donut = `<div class="donutwrap"><svg viewBox="0 0 120 120">${seg}<text x="60" y="57" text-anchor="middle" font-size="7" fill="var(--text3)">${partial ? '선택 합계' : type === 'out' ? (ui.yo ? '일회성 제외' : '총 지출') : '총 수입'}</text><text x="60" y="68" text-anchor="middle" font-size="9" font-weight="700" fill="var(--text)">${total.toLocaleString('ko-KR')}</text></svg>
     <div class="selbar"><span>✓ 합계 포함 · 항목 누르면 내역</span><span><button class="chip sm" data-act="catall">전체 선택</button> <button class="chip sm" data-act="catnone">전체 해제</button></span></div>
     <div class="legend">${rows.map(r => { const off2 = !!ex[r.id]; return `<div class="lg lgb ${off2 ? 'off' : ''} ${ui.cd === r.id ? 'sel' : ''}"><button class="chkb" data-act="cattoggle" data-id="${esc(r.id)}" aria-label="합계에 넣고 빼기"><span class="chk">${off2 ? '' : '✓'}</span></button><button class="lgmain" data-act="catdetail" data-id="${esc(r.id)}"><span class="dot" style="background:${catColor(r.id)}"></span><span class="n">${esc(catIcon(r.id) + ' ' + catName(r.id))}</span><span class="p">${off2 ? '제외' : (total ? (r.v / total * 100).toFixed(0) + '%' : '')}</span><span class="v">${won(r.v)}</span><span class="go">›</span></button></div>`; }).join('')}
     <div class="lg total"><span class="n">${partial ? `선택 합계 (${inc.length}/${rows.length}개)` : '합계'}</span><span class="v">${won(total)}</span></div>
@@ -467,7 +469,7 @@ function statsHTML() {
   } else donut = '<div class="empty">이 달 기록이 없어요</div>';
 
   const months = []; for (let i = 5; i >= 0; i--) months.push(addMonth(ui.ym, -i));
-  const ms = months.map(m => ({ m, ...sums(m) })), max = Math.max(1, ...ms.map(x => Math.max(x.in, x.out)));
+  const ms = months.map(m => ({ m, ...sums(m, ui.yo) })), max = Math.max(1, ...ms.map(x => Math.max(x.in, x.out)));
   let bars = '';
   ms.forEach((x, i) => {
     const bx = 8 + i * 48, hi = x.in / max * 90, ho = x.out / max * 90;
@@ -478,7 +480,8 @@ function statsHTML() {
     const spent = s.pay[p.id] || 0, bal = p.kind === 'card' ? null : payBalance(p);
     return { p, spent, bal };
   });
-  return `<div class="seg"><button data-act="st" data-k="out" class="${type === 'out' ? 'on' : ''}">지출</button><button data-act="st" data-k="in" class="${type === 'in' ? 'on' : ''}">수입</button></div>
+  return `<div class="oncebar"><button class="chip ${ui.yo ? 'on' : ''}" data-act="yoToggle">${ui.yo ? '✓ ' : ''}일회성 지출 제외</button><span class="muted">${+ui.ym.slice(5)}월 일회성 ${sums(ui.ym).once ? won(sums(ui.ym).once) : '없음'}${ui.yo ? ' · 모든 통계에서 뺐어요' : ''}</span></div>
+  <div class="seg"><button data-act="st" data-k="out" class="${type === 'out' ? 'on' : ''}">지출</button><button data-act="st" data-k="in" class="${type === 'in' ? 'on' : ''}">수입</button></div>
   <div class="card"><h2>카테고리별 ${type === 'out' ? '지출' : '수입'}</h2>${donut}</div>
   <div class="card trend"><h2>최근 6개월 추이</h2><svg viewBox="0 0 300 126">${bars}</svg><div class="key"><span><i style="background:var(--in)"></i>수입</span><span><i style="background:var(--out)"></i>지출</span></div></div>
   ${yoyHTML()}
@@ -490,7 +493,7 @@ function statsHTML() {
 function catPanelHTML() {
   if (!ui.cd) return '';
   const id = ui.cd, type = ui.st, ym = ui.ym, mo = +ym.slice(5), word = type === 'out' ? '지출' : '수입', sign = type === 'out' ? '-' : '+';
-  const items = monthTx(ym).filter(t => t.type === type && t.cat === id);
+  const items = monthTx(ym).filter(t => t.type === type && t.cat === id && !(ui.yo && t.once));
   if (!items.length) return '';
   const inc = items.filter(t => !ui.cx[t.id]), sel = inc.reduce((x, t) => x + t.amount, 0), partial = inc.length !== items.length;
   const rowHTML = (t, withDate) => {
@@ -807,7 +810,7 @@ document.addEventListener('click', e => {
     case 'cdsort': ui.cs = d.k; render(); break;
     case 'cdtoggle': if (ui.cx[d.id]) delete ui.cx[d.id]; else ui.cx[d.id] = 1; render(); break;
     case 'cdall': ui.cx = {}; render(); break;
-    case 'cdnone': ui.cx = {}; monthTx(ui.ym).filter(t => t.type === ui.st && t.cat === ui.cd).forEach(t => { ui.cx[t.id] = 1; }); render(); break;
+    case 'cdnone': ui.cx = {}; monthTx(ui.ym).filter(t => t.type === ui.st && t.cat === ui.cd && !(ui.yo && t.once)).forEach(t => { ui.cx[t.id] = 1; }); render(); break;
     case 'cattoggle': { const ex = ui.ex[ui.st]; if (ex[d.id]) delete ex[d.id]; else ex[d.id] = 1; render(); break; }
     case 'catall': ui.ex[ui.st] = {}; render(); break;
     case 'catnone': { const ex = {}; monthTx(ui.ym).filter(t => t.type === ui.st).forEach(t => { ex[t.cat] = 1; }); ui.ex[ui.st] = ex; render(); break; }
