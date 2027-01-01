@@ -218,6 +218,8 @@
   #toast { white-space:pre-line; position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px); background:#222; color:#fff; padding:11px 18px; border-radius:99px; font-size:14px; opacity:0; pointer-events:none; transition:.25s; z-index:60; max-width:90vw; text-align:center; }
   #toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
   .tabs button { font-size:14px; }
+  .streakline { font-size:12px; color:var(--text3); margin-top:6px; }
+  .streakline.hot { color:var(--fire); font-weight:700; }
   .rtools { display:flex; gap:8px; margin-bottom:10px; }
   .rtools input { flex:1; min-width:0; }
   .mhead { font-size:14px; font-weight:700; color:var(--text2); margin:1.1rem 0 .4rem; }
@@ -239,7 +241,7 @@
     <div id="forest"></div>
     <button class="add" data-act="newHabit">＋ 새 나무 심기</button>
     <button class="add" style="margin-top:.6rem" data-act="restPlan" data-id="">🌙 쉬어가기 설정 (여행·아픈 날)</button>
-    <p class="note">하루를 빠뜨려도 나무는 줄어들지 않아요.<br>365일 동안 한 그루씩, 천천히 키워 가요.</p>
+    <p class="note">하루를 빠뜨려도 나무는 줄어들지 않아요.<br>나무는 해마다 1월 1일에 새로 시작해요.<br>365일 동안 한 그루씩, 천천히 키워 가요.</p>
   </div>
   <div id="viewJournal" hidden></div>
   <div id="viewReport" hidden></div>
@@ -334,7 +336,8 @@ const itemsOf = id => (S.items && S.items[id]) || [];
 const itemsOn = (id, date) => itemsOf(id).filter(x => x.date === date);
 const goalOf = h => (h && h.goal) || GOAL;
 const unitOf = h => h && h.kind === 'items' ? '건' : '일';
-const progress = id => { const h = habit(id); return h && h.kind === 'items' ? itemsOf(id).filter(x => x.date.startsWith(todayStr().slice(0, 4))).length : countDays(id); };   // 읽기 나무는 해마다 새로 자라요
+const progress = id => { const h = habit(id), y = todayStr().slice(0, 4); return h && h.kind === 'items' ? itemsOf(id).filter(x => x.date.startsWith(y)).length : doneDates(id).filter(d => d.startsWith(y)).length; };   // 나무는 해마다 1월 1일에 새로 시작
+const prevYearDay = t => `${+t.slice(0, 4) - 1}-${t.slice(5) === '02-29' ? '02-28' : t.slice(5)}`;
 const normKey = t => t.trim().replace(/\s+/g,' ').toLowerCase();
 
 function stageDefs(goal) { let prev = 0; return STAGES.map(([d, n], k) => { const t = k === 0 ? 0 : Math.max(prev + 1, Math.round(d * goal / GOAL)); prev = t; return [t, n]; }); }
@@ -517,8 +520,8 @@ function render() {
 
   const hs = S.habits, total = hs.length;
   const doneNow = hs.filter(h => isDone(h.id, vd)).length;
-  const sumDays = hs.reduce((a,h) => a + countDays(h.id), 0);
-  let best = null; hs.forEach(h => { const c = countDays(h.id); if (!best || c > best.c) best = { h, c }; });
+  const sumDays = hs.reduce((a,h) => a + progress(h.id), 0);
+  let best = null; hs.forEach(h => { const c = progress(h.id); if (!best || c > best.c) best = { h, c }; });
   const sts = hs.map(h => { const s = streaks(h.id); return { h, c: s.cur, unit: s.unit, eq: s.unit === '주' ? s.cur * 7 : s.cur, done: isDone(h.id, t) }; });
   const live = sts.filter(x => x.h.weekly > 0 ? x.c >= 2 : x.c >= 3).sort((a,b) => b.eq - a.eq);
   const risk = vd === t ? live.filter(x => !(x.h.weekly > 0) && !x.done && !restOf(x.h.id, t)) : [];
@@ -528,7 +531,7 @@ function render() {
   $('summary').innerHTML =
     `<div class="big">${vd === t ? '오늘' : '이날'} <b>${doneNow}</b> / ${total} 그루에 물을 줬어요</div>` +
     `<div class="bar"><i style="width:${total ? doneNow/total*100 : 0}%"></i></div>` +
-    `<div class="sub"><span>숲 전체 누적 ${sumDays}일</span><span>${best && best.c ? `가장 큰 나무 ${esc(best.h.emoji)} ${best.c}일` : '첫 물을 줘 보세요'}</span></div>` + extra;
+    `<div class="sub"><span>올해 숲 전체 ${sumDays}일</span><span>${best && best.c ? `가장 큰 나무 ${esc(best.h.emoji)} ${best.c}일` : '첫 물을 줘 보세요'}</span></div>` + extra;
 
   let html = '';
   Object.keys(GROUPS).forEach(g => {
@@ -573,14 +576,15 @@ function card(h, vd) {
     }
     wkBlock = `<div class="wk"><span>${wi.current ? '이번 주' : '그 주'} <b>${wi.done}/${wi.target || h.weekly}</b></span><span class="pips">${pips}</span></div>${msg ? `<div class="nudge" style="margin-top:4px;${wi.hit ? 'color:var(--accent)' : ''}">${msg}</div>` : ''}`;
   }
-  const right = w > 0 ? '<span class="wilt">시들어가요</span>' : (st >= 2 ? `<span class="fire">🔥 ${st}${sk.unit} 연속</span>` : `<span>${STAGES[stageIdx(days, goal)][1]}</span>`);
+  const right = w > 0 ? '<span class="wilt">시들어가요</span>' : `<span>${STAGES[stageIdx(days, goal)][1]}</span>`;
   return `<div class="hcard">
     <button class="hit" data-act="open" data-id="${id}">
       ${treeSVG(days, w, h.id, sk.unit === '주' ? st * 7 : st, goal)}
       <div class="hname">${esc(h.emoji)} ${esc(h.name)}</div>
     </button>
-    <div class="hmeta"><span>${h.kind === 'items' ? '올해 ' : ''}<b>${days}</b> / ${goal}${unit}</span>${right}</div>
+    <div class="hmeta"><span>올해 <b>${days}</b> / ${goal}${unit}</span>${right}</div>
     <div class="bar"><i style="width:${Math.min(days/goal*100,100)}%"></i></div>
+    <div class="streakline ${st >= 2 ? 'hot' : ''}">🔥 ${st}${sk.unit} 연속 · 최장 ${sk.best}${sk.unit}</div>
     ${wkBlock}
     ${detail}
     ${restOf(h.id, vd) ? `<div class="restbadge">🌙 ${esc(restOf(h.id, vd))} · 연속은 유지돼요</div>` : ''}
@@ -668,12 +672,14 @@ function longestRun(dates, id) { let best = 0, run = 0, prev = null; dates.slice
 const deltaHTML = d => d === null ? '<span class="delta flat">—</span>' : `<span class="delta ${d > 0 ? 'up' : d < 0 ? 'down' : 'flat'}">${d > 0 ? '▲' : d < 0 ? '▼' : '±'}${Math.abs(d)}%p</span>`;
 
 function reportHTML() {
-  const mi = monthInfo(ui.rm), pm = monthInfo(ymAdd(ui.rm, -1)), hs = S.habits, N = hs.length;
+  const mi = monthInfo(ui.rm), hs = S.habits, N = hs.length;
+  const lim = m => mi.cur ? { ...m, elapsed: Math.min(mi.elapsed, m.n) } : m;   // 이번 달이면 같은 경과일끼리 비교
+  const pm = lim(monthInfo(ymAdd(ui.rm, -1))), py = lim(monthInfo(ymAdd(ui.rm, -12)));
   const nav = `<div class="mnav"><button data-act="rprev" ${ui.rm <= earliestYM() ? 'disabled' : ''}>◀</button><b>${mi.y}년 ${mi.m}월</b><button data-act="rnext" ${mi.cur ? 'disabled' : ''}>▶</button></div>`;
   if (!N) return nav + `<div class="empty-msg">나무를 먼저 심어 주세요.</div>`;
   const restN = (id, mo, upto) => Object.keys(S.rest[id] || {}).filter(d => d.startsWith(mo.ym) && +d.slice(8) <= upto && !isDone(id, d)).length;
   const stat = (h, mo) => {
-    if (!(h.weekly > 0)) { const n = monthDays(h.id, mo.ym).length, rs = restN(h.id, mo, mo.elapsed); return { n, rs, eff: Math.max(mo.elapsed - rs, 0), credit: n, wHit: 0, wCount: 0 }; }
+    if (!(h.weekly > 0)) { const n = monthDays(h.id, mo.ym).filter(d => +d.slice(8) <= mo.elapsed).length, rs = restN(h.id, mo, mo.elapsed); return { n, rs, eff: Math.max(mo.elapsed - rs, 0), credit: n, wHit: 0, wCount: 0 }; }
     // 주 N회 습관: 한 주 목표를 그 달에 걸친 일수만큼 나눠서 계산(초과 달성은 인정하지 않음)
     const last = `${mo.ym}-${pad(Math.max(mo.elapsed, 1))}`, ds = new Set(doneDates(h.id));
     let exp = 0, credit = 0, n = 0, rs = 0, wHit = 0, wCount = 0;
@@ -688,12 +694,14 @@ function reportHTML() {
   };
   const lab = p => p.h.weekly > 0 ? (p.wCount ? `<b>${p.n}</b>회 · ${p.wHit}/${p.wCount}주 달성` : `<b>${p.n}</b>회`) : `<b>${p.n}</b>/${p.eff}일`;
   const plain = p => p.h.weekly > 0 ? `${p.n}회, 주 ${p.h.weekly}회 목표` : `${p.n}/${p.eff}일`;
-  const per = hs.map(h => { const s = stat(h, mi), ps = stat(h, pm);
-    return { h, ds: monthDays(h.id, mi.ym), ...s, rate: s.eff ? s.credit / s.eff : 0, prevRate: ps.n && ps.eff ? ps.credit / ps.eff : null, prevCredit: ps.credit, prevEff: ps.eff }; });
+  const per = hs.map(h => { const s = stat(h, mi), ps = stat(h, pm), pys = stat(h, py);
+    return { h, ds: monthDays(h.id, mi.ym), ...s, rate: s.eff ? s.credit / s.eff : 0, prevRate: ps.n && ps.eff ? ps.credit / ps.eff : null, prevCredit: ps.credit, prevEff: ps.eff, pyRate: pys.n && pys.eff ? pys.credit / pys.eff : null, pyCredit: pys.credit, pyEff: pys.eff }; });
   const totalRest = per.reduce((a,p) => a + p.rs, 0), den = per.reduce((a,p) => a + p.eff, 0);
   const total = per.reduce((a,p) => a + p.credit, 0);
   const rate = den ? total / den : 0, pct = Math.round(rate * 100);
   const prevTotal = per.reduce((a,p) => a + p.prevCredit, 0), prevDen = per.reduce((a,p) => a + p.prevEff, 0);
+  const pyTotal = per.reduce((a,p) => a + p.pyCredit, 0), pyDen = per.reduce((a,p) => a + p.pyEff, 0);
+  const pyDelta = pyTotal && pyDen ? pct - Math.round(pyTotal / pyDen * 100) : null;
   const delta = prevTotal && prevDen ? pct - Math.round(prevTotal / prevDen * 100) : null;
   const verdict = pct >= 80 ? '정말 꾸준한 한 달이었어요 👏' : pct >= 60 ? '좋은 흐름이에요. 조금만 더 채워 봐요' : pct >= 40 ? '절반 가까이 해냈어요. 쉬운 습관부터 다시 잡아 봐요' : '쉬어간 달이어도 괜찮아요. 가장 쉬운 것 하나부터 다시 시작해요';
 
@@ -719,11 +727,12 @@ function reportHTML() {
 
   // 습관별
   const rows = per.map(p => `<div class="hrow"><div><div class="nm">${esc(p.h.emoji)} ${esc(p.h.name)}${p.h.weekly > 0 ? ` · 주 ${p.h.weekly}회` : ''}</div><div class="bar" style="margin-top:6px"><i style="width:${Math.round(p.rate*100)}%"></i></div></div>
-    <div class="rt">${lab(p)} · ${Math.round(p.rate*100)}%${p.rs ? ` · 🌙${p.rs}` : ''}<br>${deltaHTML(p.prevRate === null ? null : Math.round(p.rate*100) - Math.round(p.prevRate*100))}</div></div>`).join('');
+    <div class="rt">${lab(p)} · ${Math.round(p.rate*100)}%${p.rs ? ` · 🌙${p.rs}` : ''}<br><span class="hint">전월</span> ${deltaHTML(p.prevRate === null ? null : Math.round(p.rate*100) - Math.round(p.prevRate*100))} <span class="hint">전년</span> ${deltaHTML(p.pyRate === null ? null : Math.round(p.rate*100) - Math.round(p.pyRate*100))}</div></div>`).join('');
 
   // 분석 문장
   const ins = [];
   ins.push(delta === null ? `전체 달성률은 <b>${pct}%</b>예요.` : `전체 달성률은 <b>${pct}%</b>예요. 지난달보다 <b>${delta > 0 ? '+' : ''}${delta}%p</b> ${delta > 0 ? '올랐어요' : delta < 0 ? '내려갔어요' : '같아요'}.`);
+  if (pyDelta !== null) ins.push(`전년 ${mi.m}월${mi.cur ? ' 같은 기간' : ''}과 비교하면 <b>${pyDelta > 0 ? '+' : ''}${pyDelta}%p</b> ${pyDelta > 0 ? '올랐어요' : pyDelta < 0 ? '내려갔어요' : '같아요'}.`);
   if (totalRest) { const why = [...new Set(hs.flatMap(h => Object.keys(S.rest[h.id] || {}).filter(d => d.startsWith(mi.ym)).map(d => S.rest[h.id][d])))].slice(0, 3).join(', '); ins.push(`🌙 쉬어간 날 ${totalRest}일(습관별 합계)은 달성률 계산에서 뺐어요${why ? ` (${esc(why)})` : ''}.`); }
   const ranked = per.filter(p => p.eff > 0).slice().sort((a,b) => b.rate - a.rate);
   if (ranked.length > 1 && ranked[0].rate > 0) ins.push(`가장 꾸준한 습관은 <b>${esc(shortName(ranked[0].h))}</b> (${plain(ranked[0])})이에요.`);
@@ -769,10 +778,11 @@ function reportHTML() {
   const readIts = hs.filter(h => h.kind === 'items').flatMap(h => itemsOf(h.id).filter(x => x.date.startsWith(mi.ym)).map(it => ({ h, it }))).sort((a, b) => b.it.date.localeCompare(a.it.date));
   const readCard = readIts.length ? `<div class="card"><div class="rcard-title">📖 이번 달 읽은 것 (${readIts.length}건)</div>` + readIts.map(({ h, it }) => itemEntry(h, it, true)).join('') + `</div>` : '';
   return nav + `
-    <div class="card"><div class="bigrate"><b>${pct}%</b><span>${deltaHTML(delta)}<span class="hint"> 지난달 대비</span></span></div>
+    <div class="card"><div class="bigrate"><b>${pct}%</b><span>${deltaHTML(delta)}<span class="hint"> 전월 대비</span></span><span>${deltaHTML(pyDelta)}<span class="hint"> 전년 동월 대비</span></span></div>
       <div class="bar" style="margin:12px 0 8px"><i style="width:${pct}%"></i></div>
       <div class="hint" style="margin:0">${mi.cur ? `${mi.elapsed}일 경과 · ` : ''}${Math.round(den)}번 중 ${Math.round(total)}번 물을 줬어요${totalRest ? ` (쉬어간 ${totalRest}일 제외)` : ''}. ${verdict}</div></div>
     <div class="card"><div class="rcard-title">🧠 이번 달 분석</div><ul class="insl">${ins.map(t => `<li>${t}</li>`).join('')}</ul></div>
+    ${ytdHTML()}
     <div class="card"><div class="rcard-title">🗓 하루하루 (물 준 습관 수)</div><div class="heat">${heat}</div>
       <div class="hint">진할수록 그날 더 많은 습관을 해냈어요.</div></div>
     <div class="card"><div class="rcard-title">📈 주차별 · 요일별 달성률</div>${bars(weeks)}<div style="height:14px"></div>${wdRate.length ? bars(wdRate.map(x => [x.n, x.r])) : ''}</div>
@@ -808,6 +818,13 @@ function readingHTML() {
       const w = weekInfo(h.id, s0); if (w.target > 0 && (w.ended || w.hit)) { n++; if (w.hit) hit++; } }
     return { n, hit }; };
   const yw = yr === 'all' ? null : weeksOf(yr);
+  const cmp = [];
+  if (yr !== 'all') {
+    const pyr = `${+yr - 1}`, pEnd = yr === cy ? prevYearDay(t) : `${pyr}-12-31`, pn = all.filter(x => x.date >= `${pyr}-01-01` && x.date <= pEnd).length, dn = ys.length - pn;
+    if (all.some(x => x.date.startsWith(pyr))) cmp.push(`전년 ${yr === cy ? '동기' : '전체'}(${pn}건) 대비 <b>${dn > 0 ? '+' : ''}${dn}건</b>`);
+    if (yr === cy) { const pmY = ymAdd(t.slice(0, 7), -1), pmEnd = `${pmY}-${pad(Math.min(+t.slice(8), monthInfo(pmY).n))}`, pmN = all.filter(x => x.date.startsWith(pmY) && x.date <= pmEnd).length, mN = all.filter(x => x.date.startsWith(t.slice(0, 7))).length;
+      if (pmN || mN) cmp.push(`이번 달 ${mN}건, 전월 같은 기간(${pmN}건) 대비 <b>${mN - pmN > 0 ? '+' : ''}${mN - pmN}건</b>`); }
+  }
   const mc = yr === 'all' ? null : Array.from({ length: 12 }, (_, i) => ys.filter(x => +x.date.slice(5, 7) === i + 1).length);
   const mx = mc ? Math.max(1, ...mc) : 1;
   let list = ys.filter(x => ui.rf === 'all' || x.type === ui.rf);
@@ -829,6 +846,7 @@ function readingHTML() {
       ${yr === 'all' ? '' : `<div class="bar" style="margin:10px 0 4px"><i style="width:${Math.min(ys.length / goal * 100, 100)}%"></i></div>`}
       <div class="stats"><div class="stat"><b>${c['어린이 도서']}권</b><span>어린이 도서</span></div><div class="stat"><b>${c['교육 논문']}편</b><span>교육 논문</span></div><div class="stat"><b>${yw ? `${yw.hit}/${yw.n}주` : `${all.length}건`}</b><span>${yw ? '주간 목표 달성' : '누적'}</span></div></div>
       ${mc ? `<h4 style="font-size:14px;margin:6px 0;color:var(--text2)">월별 읽은 수</h4><div class="minibars">${mc.map((n, i) => `<div><b>${n || ''}</b><i class="g" style="height:${Math.max(n / mx * 70, 2)}%"></i>${i + 1}월</div>`).join('')}</div>` : ''}
+      ${cmp.length ? `<div class="hint" style="margin:6px 0">📈 ${cmp.join(' · ')}</div>` : ''}
       <div class="hint">숲의 나무는 해마다 새로 자라요(올해 ${goal}건이 목표). 지난해 기록은 여기서 연도별로 계속 볼 수 있어요.</div></div>
     ${years.length > 1 ? `<div class="card"><div class="rcard-title">🗓 연도별 비교</div>${yrow}</div>` : ''}
     <h2>📚 ${yr === 'all' ? '전체' : `${yr}년`} 기록</h2>
@@ -845,6 +863,47 @@ function itemDayBody(h, date) {
     <label class="l" for="i-author">지은이·학술지 (선택)</label><input type="text" id="i-author" maxlength="80" value="${esc(v.author || '')}" placeholder="예) 황선미 / 한국초등교육">
     <label class="l" for="i-note">한 줄 메모 (선택)</label><textarea id="i-note" placeholder="느낀 점, 수업에 쓸 점 등">${esc(v.note || '')}</textarea>
     <div class="btnrow">${ed ? `<button class="btn danger" data-act="delItem" data-item="${esc(ed.id)}">삭제</button><button class="btn ghost" data-act="newItem">새로 추가</button>` : ''}<button class="btn primary" data-act="saveItem">${ed ? '저장' : '기록하기'}</button></div>`;
+}
+
+/* ---------- 연간 성취도 (전년 동기 대비) ---------- */
+// from~to 기간의 달성 현황. 주 N회 습관은 그 주 목표를 걸친 일수만큼 나눠 계산
+function rangeStat(h, from, to) {
+  const set = new Set(doneDates(h.id)); let n = 0, rs = 0;
+  if (!(h.weekly > 0)) {
+    for (let d = from; d <= to; d = addDays(d, 1)) { if (set.has(d)) n++; else if (restOf(h.id, d)) rs++; }
+    return { n, rs, eff: Math.max(diff(to, from) + 1 - rs, 0), credit: n };
+  }
+  let exp = 0, credit = 0;
+  for (let s0 = wStart(from); s0 <= to; s0 = addDays(s0, 7)) {
+    const wi = weekInfo(h.id, s0); let cd = 0, dn = 0;
+    for (let i = 0; i < 7; i++) { const d = addDays(s0, i); if (d >= from && d <= to) { cd++; if (set.has(d)) dn++; else if (restOf(h.id, d)) rs++; } }
+    n += dn; const e = wi.target * cd / 7; exp += e; credit += Math.min(dn, e);
+  }
+  return { n, rs, eff: exp, credit };
+}
+function ytdHTML() {
+  const t = todayStr(), cy = t.slice(0, 4), py = `${+cy - 1}`, pEnd = prevYearDay(t), hs = S.habits;
+  if (!hs.length) return '';
+  const rows = hs.map(h => { const a = rangeStat(h, `${cy}-01-01`, t), b = rangeStat(h, `${py}-01-01`, pEnd), u = h.kind === 'items' ? '건' : '일';
+    return { h, a, b, u, rate: a.eff ? a.credit / a.eff : 0, prate: b.eff ? b.credit / b.eff : 0 }; });
+  const hasPrev = hs.some(h => doneDates(h.id).some(d => d >= `${py}-01-01` && d <= pEnd));
+  const sum = (k, f) => rows.reduce((x, r) => x + r[k][f], 0);
+  const pct = sum('a', 'eff') ? Math.round(sum('a', 'credit') / sum('a', 'eff') * 100) : 0;
+  const ppct = sum('b', 'eff') ? Math.round(sum('b', 'credit') / sum('b', 'eff') * 100) : 0;
+  const md = s => `${+s.slice(5, 7)}/${+s.slice(8)}`;
+  const withD = rows.filter(r => r.b.eff > 0 && r.b.n > 0).map(r => ({ ...r, d: Math.round(r.rate * 100) - Math.round(r.prate * 100) })).sort((x, y) => y.d - x.d);
+  const ins = [];
+  if (hasPrev) {
+    ins.push(`올해 ${md(`${cy}-01-01`)}~${md(t)} 달성률은 <b>${pct}%</b>, 작년 같은 기간(${md(`${py}-01-01`)}~${md(pEnd)})은 <b>${ppct}%</b>예요. ${deltaHTML(pct - ppct)}`);
+    if (withD.length > 1 && withD[0].d > 0) ins.push(`가장 많이 오른 습관은 <b>${esc(shortName(withD[0].h))}</b> (${withD[0].d > 0 ? '+' : ''}${withD[0].d}%p)예요.`);
+    if (withD.length > 1 && withD[withD.length - 1].d < 0) ins.push(`가장 많이 내려간 습관은 <b>${esc(shortName(withD[withD.length - 1].h))}</b> (${withD[withD.length - 1].d}%p)예요.`);
+  } else ins.push(`올해 달성률은 <b>${pct}%</b>예요. 작년 같은 기간 기록이 없어서 내년부터 비교할 수 있어요.`);
+  return `<div class="card"><div class="rcard-title">📆 ${cy}년 성취도 · 전년 동기 대비</div>
+    <div class="bigrate"><b>${pct}%</b><span>${hasPrev ? deltaHTML(pct - ppct) : '<span class="delta flat">—</span>'}<span class="hint"> 작년 같은 기간 ${hasPrev ? ppct + '%' : '기록 없음'}</span></span></div>
+    <div class="bar" style="margin:10px 0 4px"><i style="width:${pct}%"></i></div>
+    <ul class="insl">${ins.map(x => `<li>${x}</li>`).join('')}</ul>
+    ${rows.map(r => `<div class="hrow"><div><div class="nm">${esc(r.h.emoji)} ${esc(r.h.name.length > 16 ? r.h.name.slice(0, 16) + '…' : r.h.name)}</div></div><div class="rt">올해 ${r.a.n}${r.u} · ${Math.round(r.rate * 100)}%<br><span class="hint">작년 ${r.b.n}${r.u} · ${r.b.eff ? Math.round(r.prate * 100) + '%' : '—'}</span> ${deltaHTML(r.b.eff && r.b.n ? Math.round(r.rate * 100) - Math.round(r.prate * 100) : null)}</div></div>`).join('')}
+    <div class="hint">쉬어간 날은 계산에서 빼요. 주 N회 습관은 주 목표를 날짜 수만큼 나눠서 계산해요.</div></div>`;
 }
 
 /* ---------- 시트 ---------- */
@@ -932,8 +991,8 @@ function detailHTML(h) {
   return `
     <div class="sheet-head"><h3>${esc(h.emoji)} ${esc(h.name)}</h3><button class="icon-btn" data-act="close" aria-label="닫기">✕</button></div>
     <div style="max-width:210px;margin:0 auto">${treeSVG(days, w, h.id, st.unit === '주' ? st.cur * 7 : st.cur, goal)}</div>
-    <div class="stage"><div class="nm">${STAGES[si][1]} · ${h.kind === 'items' ? '올해 ' : ''}${days} / ${goal}${unit}</div>
-      <div class="sub">${sub}${w > 0 ? ' · 물이 필요해요 💧' : ''}</div></div>
+    <div class="stage"><div class="nm">${STAGES[si][1]} · 올해 ${days} / ${goal}${unit}</div>
+      <div class="sub">${sub} · 지금까지 총 ${h.kind === 'items' ? itemsOf(h.id).length : countDays(h.id)}${unit}${w > 0 ? ' · 물이 필요해요 💧' : ''}</div></div>
     <div class="bar"><i style="width:${Math.min(days/goal*100,100)}%"></i></div>
     <div class="stats">
       <div class="stat"><b>${st.cur}${st.unit}</b><span>현재 연속</span></div>
