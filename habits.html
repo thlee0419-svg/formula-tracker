@@ -218,6 +218,7 @@
   #toast { white-space:pre-line; position:fixed; left:50%; bottom:calc(24px + env(safe-area-inset-bottom)); transform:translateX(-50%) translateY(20px); background:#222; color:#fff; padding:11px 18px; border-radius:99px; font-size:14px; opacity:0; pointer-events:none; transition:.25s; z-index:60; max-width:90vw; text-align:center; }
   #toast.on { opacity:1; transform:translateX(-50%) translateY(0); }
   .tabs button { font-size:14px; }
+  #yearbar:empty, .daynav:empty { display:none; }
   .streakline { font-size:12px; color:var(--text3); margin-top:6px; }
   .streakline.hot { color:var(--fire); font-weight:700; }
   .rtools { display:flex; gap:8px; margin-bottom:10px; }
@@ -236,6 +237,7 @@
   <div class="demo" id="demoBanner" hidden>예시 기록으로 채운 체험 화면이에요. 나무를 눌러 보고 ⚙️ 설정에서 초기화하면 빈 숲에서 시작해요.</div>
   <div class="tabs" id="tabs"></div>
   <div id="viewForest">
+    <div class="range" id="yearbar"></div>
     <div class="daynav" id="daynav"></div>
     <div class="card summary" id="summary"></div>
     <div id="forest"></div>
@@ -336,7 +338,7 @@ const itemsOf = id => (S.items && S.items[id]) || [];
 const itemsOn = (id, date) => itemsOf(id).filter(x => x.date === date);
 const goalOf = h => (h && h.goal) || GOAL;
 const unitOf = h => h && h.kind === 'items' ? '건' : '일';
-const progress = id => { const h = habit(id), y = todayStr().slice(0, 4); return h && h.kind === 'items' ? itemsOf(id).filter(x => x.date.startsWith(y)).length : doneDates(id).filter(d => d.startsWith(y)).length; };   // 나무는 해마다 1월 1일에 새로 시작
+const progress = (id, y = todayStr().slice(0, 4)) => { const h = habit(id); return h && h.kind === 'items' ? itemsOf(id).filter(x => x.date.startsWith(y)).length : doneDates(id).filter(d => d.startsWith(y)).length; };   // 나무는 해마다 1월 1일에 새로 시작
 const prevYearDay = t => `${+t.slice(0, 4) - 1}-${t.slice(5) === '02-29' ? '02-28' : t.slice(5)}`;
 const normKey = t => t.trim().replace(/\s+/g,' ').toLowerCase();
 
@@ -494,7 +496,7 @@ function treeSVG(days, wilt, key, streak = 0, goal = GOAL) {
 
 /* ---------- 화면 ---------- */
 const ui = { tab: 'forest', date: todayStr(), open: null, mode: null, cal: todayStr().slice(0,7), formId: null, day: null,
-  ie: null, ry: todayStr().slice(0,4), rf: 'all', rq: '', jf: 'all', jp: '30', jfrom: addDays(todayStr(), -29), jto: todayStr(), rm: todayStr().slice(0,7) };
+  ie: null, fy: todayStr().slice(0,4), ry: todayStr().slice(0,4), rf: 'all', rq: '', jf: 'all', jp: '30', jfrom: addDays(todayStr(), -29), jto: todayStr(), rm: todayStr().slice(0,7) };
 const $ = id => document.getElementById(id);
 const TABS = [['forest','🌳 숲'],['journal','📒 일지'],['report','📊 리포트'],['reading','📖 읽기']];
 
@@ -509,6 +511,17 @@ function render() {
   if (ui.tab === 'report') { $('viewReport').innerHTML = reportHTML(); return; }
   if (ui.tab === 'reading') { $('viewReading').innerHTML = readingHTML(); return; }
 
+  const cyr = todayStr().slice(0, 4), yrs = forestYears();
+  if (!yrs.includes(ui.fy)) ui.fy = cyr;
+  $('yearbar').innerHTML = yrs.length > 1 ? yrs.map(y => `<button class="${ui.fy === y ? 'on' : ''}" data-act="fyear" data-id="${y}">${y}년${y === cyr ? ' (올해)' : ''}</button>`).join('') : '';
+  if (ui.fy !== cyr) {   // 지난해 숲: 그해의 기록으로 자란 나무를 보여줌
+    $('daynav').innerHTML = '';
+    const tot = S.habits.reduce((a, h) => a + progress(h.id, ui.fy), 0);
+    $('summary').innerHTML = `<div class="big"><b>${ui.fy}년</b>의 숲 · 지난 기록이에요</div><div class="sub"><span>${ui.fy}년 숲 전체 ${tot}일</span><span>기록은 그대로 남아 있어요</span></div>`;
+    $('forest').innerHTML = Object.keys(GROUPS).map(g => { const list = S.habits.filter(h => h.group === g);
+      return list.length ? `<h2>${GROUPS[g]}</h2><div class="grid">` + list.map(h => pastCard(h, ui.fy)).join('') + `</div>` : ''; }).join('');
+    return;
+  }
   const t = todayStr(), vd = ui.date;
   const dd = parse(vd);
   const label = `${dd.getMonth()+1}월 ${dd.getDate()}일 (${DOW[dd.getDay()]})`;
@@ -542,6 +555,20 @@ function render() {
   $('forest').innerHTML = html;
 }
 
+function forestYears() {
+  const ys = new Set([todayStr().slice(0, 4)]);
+  S.habits.forEach(h => { doneDates(h.id).forEach(d => ys.add(d.slice(0, 4))); itemsOf(h.id).forEach(x => ys.add(x.date.slice(0, 4))); });
+  return [...ys].sort().reverse();
+}
+function pastCard(h, y) {
+  const days = progress(h.id, y), goal = goalOf(h), unit = unitOf(h), id = esc(h.id), ds = doneDates(h.id).filter(d => d.startsWith(y));
+  const sl = h.kind === 'avoid' ? Object.keys(S.slips[h.id] || {}).filter(d => d.startsWith(y)).reduce((a, d) => a + S.slips[h.id][d].length, 0) : 0;
+  const extra = h.weekly > 0 ? `그해 ${ds.length}회` : `그해 최장 연속 ${longestRun(ds, h.id)}일`;
+  return `<div class="hcard"><button class="hit" data-act="open" data-id="${id}">${treeSVG(days, 0, h.id, 0, goal)}<div class="hname">${esc(h.emoji)} ${esc(h.name)}</div></button>
+    <div class="hmeta"><span>${y}년 <b>${days}</b> / ${goal}${unit}</span><span>${STAGES[stageIdx(days, goal)][1]}</span></div>
+    <div class="bar"><i style="width:${Math.min(days / goal * 100, 100)}%"></i></div>
+    <div class="streakline">🏁 ${extra}${sl ? ` · 못 지킨 ${sl}회` : ''}</div></div>`;
+}
 function card(h, vd) {
   const days = progress(h.id), goal = goalOf(h), unit = unitOf(h), w = wiltLevel(h.id), done = isDone(h.id, vd);
   const sk = streaks(h.id), st = sk.cur, id = esc(h.id);
@@ -1238,6 +1265,7 @@ document.addEventListener('click', e => {
       });
       break;
     }
+    case 'fyear': ui.fy = id; render(); break;
     case 'ryear': ui.ry = id; render(); break;
     case 'rfilter': ui.rf = id; render(); break;
     case 'closeDay': closeDay(); break;
